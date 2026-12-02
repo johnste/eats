@@ -297,7 +297,10 @@ export const bulkFoodsBody = z.discriminatedUnion('action', [
   /** Out of search and suggestions, or back in. */
   z.object({ action: z.literal('hide'), ids: bulkIds }),
   z.object({ action: z.literal('unhide'), ids: bulkIds }),
-  /** Gone for good -- only the ones never logged. */
+  /**
+   * Gone for good if never logged; hidden if on past days, which keep
+   * pointing at it.
+   */
   z.object({ action: z.literal('delete'), ids: bulkIds }),
   /** Folded into one food, which their entries move to. */
   z.object({ action: z.literal('merge'), ids: bulkIds, targetId: z.uuid() }),
@@ -306,10 +309,12 @@ export const bulkFoodsBody = z.discriminatedUnion('action', [
 export const bulkFoodsResponse = z.object({
   /** Foods the action was applied to. */
   done: z.number(),
-  /** Foods it could not apply to: not yours, gone, or (to delete) logged. */
+  /** Foods it could not apply to: not yours, or gone. */
   skipped: z.number(),
   /** Log entries that moved to the target, when merging. */
   moved: z.number(),
+  /** Of those done, how many were hidden -- for delete, the logged ones. */
+  hidden: z.number(),
 });
 
 export const rangeQuery = z.object({ from: dateKey, to: dateKey });

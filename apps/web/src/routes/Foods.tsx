@@ -406,16 +406,18 @@ function useBulk(onDone: (message: string) => void) {
       for (const key of [['foods'], ['recent'], ['search'], ['duplicates'], ['day']])
         void qc.invalidateQueries({ queryKey: key });
       const n = (k: number) => `${k} ${k === 1 ? 'food' : 'foods'}`;
-      const skipped = result.skipped
-        ? ` ${n(result.skipped)} left as they were${
-            body.action === 'delete' ? ', as they are on your log' : ''
-          }.`
-        : '';
+      const skipped = result.skipped ? ` ${n(result.skipped)} left as they were.` : '';
+      const deleted = result.done - result.hidden;
       onDone(
         {
           hide: `${n(result.done)} hidden.`,
           unhide: `${n(result.done)} back in search.`,
-          delete: `${n(result.done)} deleted.`,
+          delete:
+            result.hidden === 0
+              ? `${n(deleted)} deleted.`
+              : deleted === 0
+                ? `${n(result.hidden)} hidden, as they're on past days.`
+                : `${n(deleted)} deleted, and ${result.hidden} hidden, as they're on past days.`,
           merge: `${n(result.done)} merged; ${result.moved} ${
             result.moved === 1 ? 'entry' : 'entries'
           } moved.`,
@@ -427,8 +429,10 @@ function useBulk(onDone: (message: string) => void) {
 
 /**
  * What to do with the foods ticked: merge them into one, hide them, or
- * delete the ones never logged. Deleting is armed before it fires, as it
- * cannot be undone; hiding can, from the Hidden list.
+ * delete them. Deleting takes the whole selection: foods never logged go for
+ * good, and the ones on past days are hidden instead, since those days still
+ * point at them -- and the confirmation says so before it happens. It is
+ * armed before it fires, as deleting cannot be undone.
  */
 function SelectionBar({
   picked,
@@ -438,7 +442,7 @@ function SelectionBar({
   onDone,
 }: {
   picked: MyFoodResponse[];
-  /** On the Hidden list, the one thing to do is bring them back. */
+  /** On the Hidden list, bringing them back takes the place of hiding. */
   hiddenView: boolean;
   onCancel: () => void;
   onMerge: () => void;
@@ -447,8 +451,18 @@ function SelectionBar({
   const bulk = useBulk(onDone);
   const [arming, setArming] = useState(false);
   const ids = picked.map((f) => f.id);
-  const unused = picked.filter((f) => f.entries === 0);
+  const logged = picked.filter((f) => f.entries > 0).length;
   const none = picked.length === 0 || bulk.isPending;
+  const remove = (
+    <Button
+      variant="danger"
+      className="flex-1"
+      disabled={none}
+      onClick={() => setArming(true)}
+    >
+      Delete
+    </Button>
+  );
 
   return (
     <div className="space-y-2">
@@ -468,29 +482,43 @@ function SelectionBar({
       </div>
       {bulk.error instanceof ApiError && <ErrorNote>{bulk.error.message}</ErrorNote>}
       {arming ? (
-        <div className="flex gap-2">
-          <Button variant="ghost" className="flex-1" onClick={() => setArming(false)}>
-            Keep them
-          </Button>
-          <Button
-            variant="danger"
-            className="flex-1"
-            disabled={bulk.isPending}
-            onClick={() =>
-              bulk.mutate({ action: 'delete', ids: unused.map((f) => f.id) })
-            }
-          >
-            Delete {unused.length} for good
-          </Button>
+        <div className="space-y-2">
+          {logged > 0 && (
+            <p className="text-muted text-[13px]">
+              {logged === picked.length
+                ? logged === 1
+                  ? "It's on past days, so it will be hidden instead: gone from your lists, kept on those days."
+                  : "They're all on past days, so they will be hidden instead: gone from your lists, kept on those days."
+                : `${logged} of them ${logged === 1 ? 'is' : 'are'} on past days, so ${
+                    logged === 1 ? 'it' : 'those'
+                  } will be hidden instead: gone from your lists, kept on those days.`}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button variant="ghost" className="flex-1" onClick={() => setArming(false)}>
+              Keep them
+            </Button>
+            <Button
+              variant="danger"
+              className="flex-1"
+              disabled={bulk.isPending}
+              onClick={() => bulk.mutate({ action: 'delete', ids })}
+            >
+              Delete {picked.length}
+            </Button>
+          </div>
         </div>
       ) : hiddenView ? (
-        <Button
-          className="w-full"
-          disabled={none}
-          onClick={() => bulk.mutate({ action: 'unhide', ids })}
-        >
-          Show in search again
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            className="flex-1"
+            disabled={none}
+            onClick={() => bulk.mutate({ action: 'unhide', ids })}
+          >
+            Show again
+          </Button>
+          {remove}
+        </div>
       ) : (
         <div className="flex gap-2">
           <Button className="flex-1" disabled={none} onClick={onMerge}>
@@ -504,18 +532,7 @@ function SelectionBar({
           >
             Hide
           </Button>
-          {/* Only the never-logged can go; the rest are part of past days. */}
-          <Button
-            variant="danger"
-            className="flex-1"
-            disabled={none || unused.length === 0}
-            onClick={() => setArming(true)}
-          >
-            Delete
-            {unused.length > 0 && unused.length < picked.length
-              ? ` ${unused.length}`
-              : ''}
-          </Button>
+          {remove}
         </div>
       )}
     </div>

@@ -163,8 +163,9 @@ export async function mergeFoods(
  *
  * Only your own foods are touched; anything else among the ids is counted
  * as skipped rather than failing the lot, so a selection that happens to
- * include a shared food still does what it can. Deleting skips foods that
- * are on your log, for the same reason the single delete refuses them.
+ * include a shared food still does what it can. Deleting removes the foods
+ * never logged and hides the rest: a logged food is part of past days, so
+ * it cannot go, but out of sight is what deleting it was for.
  * Merging is all or nothing: one transaction, so a failure partway leaves
  * every food as it was.
  */
@@ -186,22 +187,36 @@ export async function bulkFoods(
       .set({ hiddenAt: body.action === 'hide' ? new Date() : null })
       .where(mine)
       .returning({ id: foods.id });
-    return { done: done.length, skipped: ids.length - done.length, moved: 0 };
+    return {
+      done: done.length,
+      skipped: ids.length - done.length,
+      moved: 0,
+      hidden: body.action === 'hide' ? done.length : 0,
+    };
   }
 
   if (body.action === 'delete') {
-    const done = await db
-      .delete(foods)
-      .where(
-        and(
-          mine,
-          // Table names spelled out, as Drizzle leaves hand-written column
-          // references unqualified.
-          sql`not exists (select 1 from log_entries le where le.food_id = foods.id)`,
-        ),
-      )
-      .returning({ id: foods.id });
-    return { done: done.length, skipped: ids.length - done.length, moved: 0 };
+    // Table names spelled out, as Drizzle leaves hand-written column
+    // references unqualified.
+    const logged = sql`exists (select 1 from log_entries le where le.food_id = foods.id)`;
+    return db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(foods)
+        .where(and(mine, sql`not ${logged}`))
+        .returning({ id: foods.id });
+      const hidden = await tx
+        .update(foods)
+        .set({ hiddenAt: new Date() })
+        .where(and(mine, logged))
+        .returning({ id: foods.id });
+      const done = deleted.length + hidden.length;
+      return {
+        done,
+        skipped: ids.length - done,
+        moved: 0,
+        hidden: hidden.length,
+      };
+    });
   }
 
   const sources = ids.filter((id) => id !== body.targetId);
@@ -211,11 +226,11 @@ export async function bulkFoods(
     for (const id of sources) {
       const result = await mergeFoods(tx, userId, id, body.targetId);
       if (result === 'target-missing')
-        return { done: 0, skipped: ids.length, moved: 0 };
+        return { done: 0, skipped: ids.length, moved: 0, hidden: 0 };
       if (typeof result === 'string') continue;
       done += 1;
       moved += result.moved;
     }
-    return { done, skipped: ids.length - done, moved };
+    return { done, skipped: ids.length - done, moved, hidden: 0 };
   });
 }
