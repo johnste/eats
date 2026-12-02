@@ -71,6 +71,13 @@
       "when": 1795099978339,
       "tag": "0009_off_barcode_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796220178355,
+      "tag": "0010_hidden_foods",
+      "breakpoints": true
     }
   ]
 }

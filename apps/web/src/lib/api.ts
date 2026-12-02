@@ -1,5 +1,7 @@
 import type {
   BarcodeLookupResponse,
+  BulkFoodsBody,
+  BulkFoodsResponse,
   CreateFoodBody,
   CreateLogBatchBody,
   CreateLogBody,
@@ -138,6 +140,8 @@ export const api = {
   duplicates: () => get<DuplicateGroupResponse[]>('/foods/duplicates'),
   mergeFoods: (sourceId: string, targetId: string) =>
     send<{ moved: number }>('POST', '/foods/merge', { sourceId, targetId }),
+  bulkFoods: (body: BulkFoodsBody) =>
+    send<BulkFoodsResponse>('POST', '/foods/bulk', body),
   brands: () => get<string[]>('/foods/brands'),
 
   /**

@@ -1,5 +1,6 @@
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
+import type { BulkFoodsBody, BulkFoodsResponse } from '@eats/shared';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import type { Database, Executor } from '../db/client.ts';
 import { foods, foodServings, foodViews, logEntries } from '../db/schema.ts';
 
 /**
@@ -59,7 +60,15 @@ export async function findDuplicates(
     })
     .from(foods)
     .where(
-      or(eq(foods.source, 'off'), eq(foods.source, 'slv'), eq(foods.createdBy, userId)),
+      and(
+        or(
+          eq(foods.source, 'off'),
+          eq(foods.source, 'slv'),
+          eq(foods.createdBy, userId),
+        ),
+        // Put away on purpose; not a duplicate to nag about.
+        isNull(foods.hiddenAt),
+      ),
     );
 
   const byName = new Map<string, DuplicateFood[]>();
@@ -106,7 +115,7 @@ export type MergeFailure =
  * your own list would take it from everything else that points at it.
  */
 export async function mergeFoods(
-  db: Database,
+  db: Executor,
   userId: string,
   sourceId: string,
   targetId: string,
@@ -146,5 +155,67 @@ export async function mergeFoods(
     await tx.delete(foods).where(eq(foods.id, sourceId));
 
     return { moved: moved.length };
+  });
+}
+
+/**
+ * Tidying several foods at once: hiding, deleting or merging them.
+ *
+ * Only your own foods are touched; anything else among the ids is counted
+ * as skipped rather than failing the lot, so a selection that happens to
+ * include a shared food still does what it can. Deleting skips foods that
+ * are on your log, for the same reason the single delete refuses them.
+ * Merging is all or nothing: one transaction, so a failure partway leaves
+ * every food as it was.
+ */
+export async function bulkFoods(
+  db: Database,
+  userId: string,
+  body: BulkFoodsBody,
+): Promise<BulkFoodsResponse> {
+  const ids = [...new Set(body.ids)];
+  const mine = and(
+    inArray(foods.id, ids),
+    eq(foods.source, 'custom'),
+    eq(foods.createdBy, userId),
+  );
+
+  if (body.action === 'hide' || body.action === 'unhide') {
+    const done = await db
+      .update(foods)
+      .set({ hiddenAt: body.action === 'hide' ? new Date() : null })
+      .where(mine)
+      .returning({ id: foods.id });
+    return { done: done.length, skipped: ids.length - done.length, moved: 0 };
+  }
+
+  if (body.action === 'delete') {
+    const done = await db
+      .delete(foods)
+      .where(
+        and(
+          mine,
+          // Table names spelled out, as Drizzle leaves hand-written column
+          // references unqualified.
+          sql`not exists (select 1 from log_entries le where le.food_id = foods.id)`,
+        ),
+      )
+      .returning({ id: foods.id });
+    return { done: done.length, skipped: ids.length - done.length, moved: 0 };
+  }
+
+  const sources = ids.filter((id) => id !== body.targetId);
+  return db.transaction(async (tx) => {
+    let done = 0;
+    let moved = 0;
+    for (const id of sources) {
+      const result = await mergeFoods(tx, userId, id, body.targetId);
+      if (result === 'target-missing')
+        return { done: 0, skipped: ids.length, moved: 0 };
+      if (typeof result === 'string') continue;
+      done += 1;
+      moved += result.moved;
+    }
+    return { done, skipped: ids.length - done, moved };
   });
 }

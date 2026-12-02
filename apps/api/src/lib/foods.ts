@@ -1,5 +1,16 @@
 import { searchWords, type FoodResponse, type Meal } from '@eats/shared';
-import { and, desc, eq, gt, ilike, inArray, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Executor } from '../db/client.ts';
 import { foods, foodServings, foodViews, logEntries, users } from '../db/schema.ts';
@@ -119,6 +130,7 @@ export async function myFoods(db: Database, userId: string) {
     ...f,
     entries: rows[i]!.entries,
     lastLoggedOn: rows[i]!.lastLoggedOn,
+    hidden: rows[i]!.food.hiddenAt !== null,
   }));
 }
 
@@ -183,9 +195,12 @@ export async function companionFoods(
     .select()
     .from(foods)
     .where(
-      inArray(
-        foods.id,
-        ranked.map((r) => r.foodId),
+      and(
+        inArray(
+          foods.id,
+          ranked.map((r) => r.foodId),
+        ),
+        isNull(foods.hiddenAt),
       ),
     );
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -433,6 +448,8 @@ export async function foodSources(db: Database, userId: string): Promise<FoodSou
  * "Vaniljglass"), then a name that begins with the query, then the shorter
  * name, since the query covers more of it.
  *
+ * Foods you have hidden are left out, unless `includeHidden` asks for them.
+ *
  * `sources` drops the shared shelves the user has switched off in settings.
  * It defaults to both on so callers that have no user context -- and tests --
  * keep seeing everything.
@@ -443,6 +460,8 @@ export async function searchLocal(
   query: string,
   limit: number,
   sources: Pick<FoodSources, 'useOff' | 'useSlv'> = { useOff: true, useSlv: true },
+  /** Hidden foods too: for checking whether a food already exists. */
+  includeHidden = false,
 ): Promise<FoodRow[]> {
   const words = searchWords(query);
   if (words.length === 0) return [];
@@ -462,6 +481,7 @@ export async function searchLocal(
     .where(
       and(
         ...words.map((w) => ilike(haystack, `%${like(w)}%`)),
+        ...(includeHidden ? [] : [isNull(foods.hiddenAt)]),
         // Your own foods always, plus whichever shared sources are switched
         // on. `or` needs at least one arm, and your own foods are it.
         or(
@@ -566,6 +586,7 @@ export async function recentFoods(
       ) recent`,
       sql`recent.food_id = ${foods.id}`,
     )
+    .where(isNull(foods.hiddenAt))
     // nulls last is not the default for desc in Postgres, and without it
     // every food you have never logged to this meal would sort to the top.
     .orderBy(sql`recent.last_meal_at desc nulls last, recent.last_at desc`)

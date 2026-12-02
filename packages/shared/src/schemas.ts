@@ -114,6 +114,8 @@ export const myFoodResponse = foodResponse.extend({
   /** How many entries on your log point at it; deletable only at zero. */
   entries: z.number(),
   lastLoggedOn: dateKey.nullable(),
+  /** Put away: kept for the days that point at it, out of every picker. */
+  hidden: z.boolean(),
 });
 
 /**
@@ -286,6 +288,30 @@ export const mergeFoodsBody = z.object({
   targetId: z.uuid(),
 });
 
+/**
+ * Tidying several of your foods at once, from Foods. Every action applies
+ * only to your own foods; anything else in `ids` is skipped, not refused.
+ */
+const bulkIds = z.array(z.uuid()).min(1).max(200);
+export const bulkFoodsBody = z.discriminatedUnion('action', [
+  /** Out of search and suggestions, or back in. */
+  z.object({ action: z.literal('hide'), ids: bulkIds }),
+  z.object({ action: z.literal('unhide'), ids: bulkIds }),
+  /** Gone for good -- only the ones never logged. */
+  z.object({ action: z.literal('delete'), ids: bulkIds }),
+  /** Folded into one food, which their entries move to. */
+  z.object({ action: z.literal('merge'), ids: bulkIds, targetId: z.uuid() }),
+]);
+
+export const bulkFoodsResponse = z.object({
+  /** Foods the action was applied to. */
+  done: z.number(),
+  /** Foods it could not apply to: not yours, gone, or (to delete) logged. */
+  skipped: z.number(),
+  /** Log entries that moved to the target, when merging. */
+  moved: z.number(),
+});
+
 export const rangeQuery = z.object({ from: dateKey, to: dateKey });
 
 /**
@@ -374,4 +400,6 @@ export type OffCandidate = z.infer<typeof offCandidate>;
 export type FoodSearchResponse = z.infer<typeof foodSearchResponse>;
 export type BarcodeLookupResponse = z.infer<typeof barcodeLookupResponse>;
 export type SuggestResponse = z.infer<typeof suggestResponse>;
+export type BulkFoodsBody = z.infer<typeof bulkFoodsBody>;
+export type BulkFoodsResponse = z.infer<typeof bulkFoodsResponse>;
 export type SuggestedFood = SuggestResponse['foods'][number];

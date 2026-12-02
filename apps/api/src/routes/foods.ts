@@ -11,16 +11,23 @@ import {
   hasNutrition,
   mealSchema,
   mergeFoodsBody,
+  bulkFoodsBody,
+  bulkFoodsResponse,
   suggestQuery,
   suggestResponse,
   updateFoodBody,
 } from '@eats/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { type AppDeps, requireUser } from '../app.ts';
-import { findDuplicates, mergeFoods, type MergeFailure } from '../lib/dedupe.ts';
+import {
+  bulkFoods,
+  findDuplicates,
+  mergeFoods,
+  type MergeFailure,
+} from '../lib/dedupe.ts';
 
 /** One sentence per way a merge can be refused, said the same way everywhere. */
 const MERGE_ERRORS: Record<MergeFailure, [400 | 404, string]> = {
@@ -194,7 +201,10 @@ export const foodRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
       const stats = await suggestionStats(db, user.id, meal, date, picked);
       const ids = stats.foods.map((f) => f.id);
       const rows = ids.length
-        ? await db.select().from(foods).where(inArray(foods.id, ids))
+        ? await db
+            .select()
+            .from(foods)
+            .where(and(inArray(foods.id, ids), isNull(foods.hiddenAt)))
         : [];
       const picking = new Map(
         (await forPicking(db, user.id, rows)).map((f) => [f.id, f]),
@@ -206,6 +216,20 @@ export const foodRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           return food ? [{ ...food, ...s }] : [];
         }),
       };
+    },
+  );
+
+  r.post(
+    '/bulk',
+    {
+      schema: {
+        body: bulkFoodsBody,
+        response: { 200: bulkFoodsResponse },
+      },
+    },
+    async (req) => {
+      const user = await requireUser(req);
+      return bulkFoods(db, user.id, req.body);
     },
   );
 

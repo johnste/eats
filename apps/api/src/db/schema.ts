@@ -136,6 +136,13 @@ export const foods = pgTable(
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     /** When this was last pulled from Open Food Facts; null for custom foods. */
     offFetchedAt: timestamp('off_fetched_at', { withTimezone: true }),
+    /**
+     * Put away by its owner: out of search, recents and suggestions, but kept,
+     * because past days point at it. For one-offs nobody will log again --
+     * "Blandat godis: gelégodis och två chokladbitar" -- that have nothing to
+     * be merged into. Only ever set on custom foods.
+     */
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

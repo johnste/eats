@@ -460,7 +460,16 @@ async function callTool(
       // Deliberately unfiltered: a source you have hidden is still a
       // place this food already exists, and creating a second copy of it
       // would be a duplicate the moment you switched the source back on.
-      const existing = await searchLocal(db, owner.id, a.name as string, 10);
+      // Hidden foods count too: hiding one is not an invitation to make it
+      // again under the same name.
+      const existing = await searchLocal(
+        db,
+        owner.id,
+        a.name as string,
+        10,
+        undefined,
+        true,
+      );
       const already = existing.filter((f) => sameName(f.name, a.name as string));
       let similar = existing.filter((f) => !sameName(f.name, a.name as string));
       if (similar.length === 0) {
