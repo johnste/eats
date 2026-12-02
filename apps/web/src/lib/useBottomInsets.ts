@@ -23,6 +23,11 @@ export function useBottomInsets(): void {
     const vv = window.visualViewport;
     if (!vv) return;
 
+    // The visual viewport reports scroll events as the page scrolls, many a
+    // second. A custom property written on <html> can send the browser
+    // restyling the whole document, so it is only written when it changes --
+    // which is when a keyboard comes or goes, not on every frame of a flick.
+    let last = '';
     const update = () => {
       // Positive only when something is covering the bottom of the layout
       // viewport; a browser that resizes for us reports 0 here. Anything
@@ -30,10 +35,10 @@ export function useBottomInsets(): void {
       // viewport's rounding, can report a few pixels covered, and acting on
       // that would lift the bars clear of the tab bar for no reason.
       const covered = root.clientHeight - (vv.height + vv.offsetTop);
-      root.style.setProperty(
-        '--keyboard-inset',
-        `${covered >= MIN_KEYBOARD_PX ? covered : 0}px`,
-      );
+      const next = `${covered >= MIN_KEYBOARD_PX ? covered : 0}px`;
+      if (next === last) return;
+      last = next;
+      root.style.setProperty('--keyboard-inset', next);
     };
 
     update();

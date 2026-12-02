@@ -133,16 +133,35 @@ export function Foods() {
   // replaced it and the browser has clamped the scroll to the top, so all
   // that could be read then was 0. The listener comes off in a layout
   // effect, synchronously, so that clamp's own scroll event is never heard.
+  //
+  // Noted on every scroll but written down only once scrolling pauses, or on
+  // the way out: storage is synchronous, and a write per scroll event was
+  // work done on the main thread in the middle of every flick.
   useLayoutEffect(() => {
-    const onScroll = () => {
+    let y = window.scrollY;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
       try {
-        sessionStorage.setItem(SCROLL_KEY, String(Math.round(window.scrollY)));
+        sessionStorage.setItem(SCROLL_KEY, String(Math.round(y)));
       } catch {
         // Not remembered.
       }
     };
+    const onScroll = () => {
+      y = window.scrollY;
+      clearTimeout(timer);
+      timer = setTimeout(save, 150);
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      // The last position heard, not scrollY now, which may already be the
+      // next page's 0.
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        save();
+      }
+    };
   }, []);
 
   // Restored once the list is there to scroll, before paint so it does not
@@ -161,7 +180,13 @@ export function Foods() {
 
   const foods = mine.data ?? [];
   const words = searchWords(query);
-  const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
+  // Remembered as Hidden, but everything since brought back or merged: the
+  // list would be empty under a filter that no longer shows, so back to All.
+  const remembered = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
+  const active =
+    remembered.key === 'hidden' && !foods.some(remembered.keep)
+      ? FILTERS[0]!
+      : remembered;
   const keep = active.keep;
   const order = SORTS.find((x) => x.key === sort) ?? SORTS[0]!;
   const shown = foods.filter((f) => keep(f) && matches(f, words)).sort(order.compare);

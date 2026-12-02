@@ -66,7 +66,8 @@ export function TabBar() {
       aria-label="Main"
       // Edge to edge on a phone; on anything wider, docked under the
       // content column rather than stretched across the whole window.
-      className="bg-surface/85 border-line fixed inset-x-0 bottom-0 z-20 mx-auto border-t backdrop-blur-md sm:max-w-lg sm:border-x"
+      // Opaque, never blurred: see BottomBar for what a blur costs here.
+      className="bg-surface border-line fixed inset-x-0 bottom-0 z-20 mx-auto border-t sm:max-w-lg sm:border-x"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <ul className="relative mx-auto flex max-w-lg">

@@ -6,7 +6,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
  * Opaque, not translucent-and-blurred. Blurring the backdrop of a bar fixed
  * over a scrolling list makes the browser redo that blur every frame, which
  * is most of why scrolling was choppy on Android. The surface was already
- * 95% opaque, so the blur was paying for something nobody could see.
+ * 95% opaque, so the blur was paying for something nobody could see. It
+ * crept back once, on this bar and the tab bar, and scrolling went choppy on
+ * every screen again -- so: no backdrop-blur on anything fixed or sticky.
  *
  * The content it belongs to scrolls above it, so screens using this must end
  * with <BottomBarSpacer /> or their last rows sit underneath it.
@@ -33,7 +35,7 @@ export function BottomBar({ children }: { children: ReactNode }) {
     <div
       ref={ref}
       // As wide as the content column on a wider screen, like the tab bar.
-      className="bg-surface/85 border-line fixed inset-x-0 z-20 mx-auto border-t backdrop-blur-md sm:max-w-lg sm:border-x"
+      className="bg-surface border-line fixed inset-x-0 z-20 mx-auto border-t sm:max-w-lg sm:border-x"
       // Whichever is taller: the tab bar it has to clear, or the keyboard
       // covering the bottom of the viewport. When the keyboard is up the tab
       // bar is behind it anyway, so stacking both offsets would leave a gap.

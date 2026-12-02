@@ -39,7 +39,7 @@ export function Add() {
   return (
     <>
       <header
-        className="bg-surface/85 sticky z-10 -mx-4 -mt-4 mb-2 px-4 pt-2 backdrop-blur-md"
+        className="bg-surface sticky z-10 -mx-4 -mt-4 mb-2 px-4 pt-2"
         style={{ top: 'env(safe-area-inset-top, 0px)' }}
       >
         {/* The heading reads as a sentence; the meal menu sits beside it
