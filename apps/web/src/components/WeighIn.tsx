@@ -1,21 +1,26 @@
 import { round } from '@eats/shared';
+import type { Ref } from 'react';
 import type { WeighIn } from '../lib/useWeighIn.ts';
 import { Button, EstimatedMark } from './ui.tsx';
 
 /**
- * Where weights go in. Small enough to share a row with search: the numbers
- * it holds move out into chips as soon as each one is finished.
+ * Where weights go in: the first segment of the field it shares with search.
+ * The numbers it holds move out into the list above as soon as each one is
+ * finished. Unstyled on its own -- the field around it draws the border.
  */
 export function WeightsInput({
   weighIn,
   onNext,
+  ref,
 }: {
   weighIn: WeighIn;
   /** Done typing weights: go and find the foods. */
   onNext: () => void;
+  ref?: Ref<HTMLInputElement>;
 }) {
   return (
     <input
+      ref={ref}
       value={weighIn.text}
       onChange={(e) => weighIn.setText(e.target.value)}
       onKeyDown={(e) => {
@@ -37,10 +42,18 @@ export function WeightsInput({
       autoComplete="off"
       aria-label="Weights in grams, separated by spaces"
       placeholder="45 13 12"
-      className="bg-raised border-line text-ink placeholder:text-faint focus:border-accent nums min-h-11 w-24 shrink-0 rounded-full border px-3 focus:outline-none"
+      className={`${SEGMENT} nums w-24 shrink-0 rounded-l-full pr-2 pl-4`}
     />
   );
 }
+
+/**
+ * One segment of the fused weights-and-search field: no border of its own,
+ * and a faint tint on whichever half has the cursor, so it is plain where
+ * the next keystroke goes.
+ */
+export const SEGMENT =
+  'text-ink placeholder:text-faint focus:bg-accent-soft/50 min-h-11 bg-transparent focus:outline-none';
 
 /**
  * The plate being put together: each weight on its own row with the food it

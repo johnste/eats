@@ -1,4 +1,4 @@
-import type { FoodResponse, Meal } from '@eats/shared';
+import { searchWords, type FoodResponse, type Meal } from '@eats/shared';
 import { and, desc, eq, gt, ilike, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Executor } from '../db/client.ts';
@@ -417,13 +417,21 @@ export async function foodSources(db: Database, userId: string): Promise<FoodSou
  * Local search: the user's own foods, Livsmedelsverket's Swedish staples, and
  * anything already pulled from Open Food Facts.
  *
- * Ordered by source: your own foods first, then Livsmedelsverket, then OFF.
+ * Every word of the query has to appear somewhere in the name or brand, in
+ * any order and anywhere in a word: "sia vani", "glass utan" and "socker
+ * sia" all find Sia's Vaniljglass utan tillsatt socker. That is the usual
+ * token-AND search; real fuzzy matching (typos) would want the pg_trgm
+ * extension, which this deliberately does without.
+ *
+ * Ordered by source first: your own foods, then Livsmedelsverket, then OFF.
  * Livsmedelsverket outranks OFF because it is compiled and analysed rather
  * than crowd-sourced, and because it covers generic foods -- potatis, ägg,
  * havregryn -- that OFF only has as somebody's photographed packet.
  *
- * Matches name or brand; ILIKE is fine at this table size and avoids needing
- * the pg_trgm extension.
+ * Within a source, the better hit comes first: more of the words matching
+ * the start of a word ("utan" in "glass utan" over "glass" inside
+ * "Vaniljglass"), then a name that begins with the query, then the shorter
+ * name, since the query covers more of it.
  *
  * `sources` drops the shared shelves the user has switched off in settings.
  * It defaults to both on so callers that have no user context -- and tests --
@@ -436,13 +444,24 @@ export async function searchLocal(
   limit: number,
   sources: Pick<FoodSources, 'useOff' | 'useSlv'> = { useOff: true, useSlv: true },
 ): Promise<FoodRow[]> {
-  const pattern = `%${query.replace(/[%_]/g, (c) => `\\${c}`)}%`;
+  const words = searchWords(query);
+  if (words.length === 0) return [];
+  const like = (w: string) => w.replace(/[%_\\]/g, (c) => `\\${c}`);
+  // Name and brand as one string, with a space in front of every word so
+  // "% utan%" means "a word starting with utan".
+  const haystack = sql`(' ' || ${foods.name} || ' ' || coalesce(${foods.brand}, ''))`;
+  const wordStarts = sql.join(
+    words.map(
+      (w) => sql`(case when ${haystack} ilike ${`% ${like(w)}%`} then 1 else 0 end)`,
+    ),
+    sql` + `,
+  );
   return db
     .select()
     .from(foods)
     .where(
       and(
-        or(ilike(foods.name, pattern), ilike(foods.brand, pattern)),
+        ...words.map((w) => ilike(haystack, `%${like(w)}%`)),
         // Your own foods always, plus whichever shared sources are switched
         // on. `or` needs at least one arm, and your own foods are it.
         or(
@@ -484,9 +503,11 @@ export async function searchLocal(
             when 'slv' then 1
             else 2
           end`,
+      desc(wordStarts),
       // A name that begins with the query beats one that merely contains it:
       // searching "ägg" should reach "Ägg kokt" before "Majonnäs äggfri".
-      sql`case when ${foods.name} ilike ${`${query.replace(/[%_]/g, (c) => `\\${c}`)}%`} then 0 else 1 end`,
+      sql`case when ${foods.name} ilike ${`${like(words.join(' '))}%`} then 0 else 1 end`,
+      sql`length(${foods.name})`,
       foods.name,
     )
     .limit(limit);

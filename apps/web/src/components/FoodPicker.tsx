@@ -14,7 +14,7 @@ import { BottomBar, BottomBarSpacer } from './BottomBar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { Button, Empty, ErrorNote, EstimatedMark, Field, Spinner } from './ui.tsx';
 import { AddSplitButton } from './MealMenu.tsx';
-import { WeighList, WeightsInput } from './WeighIn.tsx';
+import { SEGMENT, WeighList, WeightsInput } from './WeighIn.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import {
   keys,
@@ -46,6 +46,7 @@ export function FoodPicker({
 }) {
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
+  const weightsRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [scanning, setScanning] = useState(false);
   const [picked, setPicked] = useState<FoodResponse | null>(null);
@@ -139,12 +140,19 @@ export function FoodPicker({
     searchRef.current?.focus();
   }, [autoFocusToken]);
 
-  const debounced = useDebounced(query, 300);
+  // Trimmed, so "Lin " is the same search as "Lin" and not a second one.
+  const debounced = useDebounced(query, 300).trim();
   const search = useQuery({
     queryKey: keys.search(debounced),
     queryFn: () => api.searchFoods(debounced),
-    enabled: debounced.trim().length >= 2,
+    enabled: debounced.length >= 2,
   });
+
+  // A new search, or back to suggestions, starts at the top: the list under
+  // you has changed, and its best match is the first row.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [debounced]);
 
   // Resolving an Open Food Facts candidate is a second request: the search
   // index has names and barcodes but no nutrition data.
@@ -207,18 +215,31 @@ export function FoodPicker({
         />
       )}
       <div className="flex gap-2">
-        <WeightsInput weighIn={weighIn} onNext={toSearch} />
-        <input
-          ref={searchRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={
-            weighIn.active ? `${round(weighIn.active.grams)} g of…` : 'Search…'
-          }
-          type="search"
-          autoComplete="off"
-          className="bg-raised border-line text-ink placeholder:text-faint focus:border-accent min-h-11 min-w-0 flex-1 rounded-full border px-4 focus:outline-none"
-        />
+        {/* Weights and search as one field in two parts: Enter on an empty
+            weights half moves on to search, and Backspace on an empty
+            search goes back to the weights. */}
+        <div className="bg-raised border-line focus-within:border-accent flex min-w-0 flex-1 items-center overflow-hidden rounded-full border">
+          <WeightsInput ref={weightsRef} weighIn={weighIn} onNext={toSearch} />
+          <span aria-hidden className="bg-line h-6 w-px shrink-0" />
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Backspace' && query === '') {
+                e.preventDefault();
+                weightsRef.current?.focus();
+              }
+            }}
+            placeholder={
+              weighIn.active ? `${round(weighIn.active.grams)} g of…` : 'Search…'
+            }
+            type="search"
+            autoComplete="off"
+            aria-label="Search foods"
+            className={`${SEGMENT} min-w-0 flex-1 rounded-r-full pr-4 pl-3`}
+          />
+        </div>
         <Button
           variant="ghost"
           onClick={() => setScanning(true)}
@@ -239,31 +260,13 @@ export function FoodPicker({
             />
           </svg>
         </Button>
-        <Button
-          variant="ghost"
-          onClick={manual}
-          aria-label="Add a food that isn't listed"
-          className="grid w-11 shrink-0 place-items-center px-0!"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            aria-hidden
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </Button>
       </div>
     </div>
   );
 
   // Both, not just the debounced copy: when a pick clears the search, the
   // list should go back to recents at once rather than 300 ms later.
-  const searching = query.trim().length >= 2 && debounced.trim().length >= 2;
+  const searching = query.trim().length >= 2 && debounced.length >= 2;
 
   const results = searching ? (
     <SearchResults

@@ -187,7 +187,12 @@ export const TOOLS = [
       'confident about; ask the user rather than guessing at a packet you cannot see. ' +
       'For something with no label -- home cooking, a dish out -- a reasoned ' +
       'estimate is fine: set estimated: true, and keep the name plain (no ' +
-      '"(estimated)" in it; the app marks estimates itself).',
+      '"(estimated)" in it; the app marks estimates itself). ' +
+      'A new food is something to log again, so name the food, never the ' +
+      'occasion: no counts, refills, add-ons or mixes in the name. Three ' +
+      'pieces of Tutti Frutti is "Tutti Frutti" at their weight; a refill of ' +
+      'chocolate is the chocolate again; a mix of sweets is one entry per ' +
+      'kind; "extra for a larger size" is just more grams of the same food.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -459,9 +464,9 @@ async function callTool(
       const already = existing.filter((f) => sameName(f.name, a.name as string));
       let similar = existing.filter((f) => !sameName(f.name, a.name as string));
       if (similar.length === 0) {
-        // searchLocal matches the whole query as one substring, so "Havregryn
-        // grov" finds nothing even with three Havregryn in the table. Try the
-        // longest word alone, which is the part carrying the meaning.
+        // searchLocal needs every word to match, so "Havregryn grov" finds
+        // nothing when no Havregryn is grov, even with three Havregryn in the
+        // table. Try the longest word alone, which carries the meaning.
         const word = (a.name as string)
           .split(/\s+/)
           .filter((w) => w.length >= 4)
@@ -828,6 +833,11 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
                 'already in the database leaves two copies of it carrying ' +
                 'different numbers. Log by foodId whenever a search finds the ' +
                 'thing you mean.\n\n' +
+                'Only create foods worth reusing. A food is a thing, not ' +
+                'something that happened: "Tutti Frutti", not "Tutti Frutti, 3 ' +
+                'bitar"; the same chocolate again, not "Choklad, påfyllning"; ' +
+                'each kind in a mix as its own entry, not "Blandat godis: ...". ' +
+                'Counts and sizes are grams, and the occasion is the meal.\n\n' +
                 'When a food has a natural portion -- a slice, a bar, a ' +
                 'glass -- give it with portions when creating the food, or ' +
                 'set_portions later; the app offers portions as shortcuts.\n\n' +

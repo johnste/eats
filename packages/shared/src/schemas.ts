@@ -203,7 +203,8 @@ export const suggestResponse = z.object({
 });
 
 export const foodSearchQuery = z.object({
-  q: z.string().min(1).max(100),
+  // Trimmed before the length check, so a lone space is not a search.
+  q: z.string().trim().min(1).max(100),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
