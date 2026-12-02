@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * Pins an input just above the tab bar, in reach of a thumb.
@@ -31,11 +32,16 @@ export function BottomBar({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return (
+  // Rendered into the body, not where it was written. Screens rise in with a
+  // transform, and while that plays a fixed element inside is pinned to the
+  // screen's content instead of the window: the bar appeared halfway up the
+  // page and then jumped down. One layer below the tab bar, which would
+  // otherwise now be painted under it.
+  return createPortal(
     <div
       ref={ref}
       // As wide as the content column on a wider screen, like the tab bar.
-      className="bg-surface border-line fixed inset-x-0 z-20 mx-auto border-t sm:max-w-lg sm:border-x"
+      className="bg-surface border-line fixed inset-x-0 z-[19] mx-auto border-t sm:max-w-lg sm:border-x"
       // Whichever is taller: the tab bar it has to clear, or the keyboard
       // covering the bottom of the viewport. When the keyboard is up the tab
       // bar is behind it anyway, so stacking both offsets would leave a gap.
@@ -49,7 +55,8 @@ export function BottomBar({ children }: { children: ReactNode }) {
       }}
     >
       <div className="mx-auto max-w-lg px-4 py-3">{children}</div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
