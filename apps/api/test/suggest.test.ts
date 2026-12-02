@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  guessFoods,
   rankSuggestions,
   slotFit,
   weightFit,
@@ -129,5 +130,54 @@ describe('rankSuggestions', () => {
 
   it('offers at most a handful', () => {
     assert.ok(rankSuggestions(breakfast, { grams: [] }).length <= 6);
+  });
+});
+
+describe('guessFoods', () => {
+  const slots = (...grams: number[]) =>
+    grams.map((g, i) => ({ id: `s${i}`, grams: g }));
+  const guessed = (data: SuggestResponse, grams: number[], exclude: string[] = []) => {
+    const g = guessFoods(data, slots(...grams), exclude);
+    return grams.map((_, i) => g.get(`s${i}`)?.name ?? null);
+  };
+  const withFood = (id: string, friends: string[], meals: number): SuggestResponse => ({
+    ...breakfast,
+    context: [{ id, name: id }],
+    contextMeals: meals,
+    foods: breakfast.foods
+      .filter((f) => f.id !== id)
+      .map((f) => (friends.includes(f.id) ? { ...f, together: meals } : f)),
+  });
+
+  it('guesses the weight that can only be one thing', () => {
+    assert.deepEqual(guessed(breakfast, [250]), ['yoghurt']);
+  });
+
+  it('leaves a weight two foods could explain', () => {
+    // Bread at 45 or oats at 40.
+    assert.deepEqual(guessed(breakfast, [45]), [null]);
+  });
+
+  it('settles the rest once one is picked', () => {
+    // Honey is the likelier 20 g, until there is bread for the cheese to go on.
+    assert.deepEqual(guessed(breakfast, [10, 20]), [null, 'honey']);
+    const bread = withFood('bread', ['butter', 'cheese'], 7);
+    assert.deepEqual(guessed(bread, [10, 20]), ['butter', 'cheese']);
+    const yoghurt = withFood('yoghurt', ['oats', 'honey'], 23);
+    assert.deepEqual(guessed(yoghurt, [40, 15]), ['oats', 'honey']);
+  });
+
+  it('never guesses one food twice, nor one already picked', () => {
+    assert.deepEqual(
+      guessed(breakfast, [250, 250]).filter((n) => n === 'yoghurt').length,
+      1,
+    );
+    assert.notEqual(guessed(breakfast, [250], ['yoghurt'])[0], 'yoghurt');
+  });
+
+  it('does not guess one-offs, or a weight nothing fits', () => {
+    assert.deepEqual(guessed(breakfast, [1500]), [null]);
+    const only = { ...breakfast, foods: [food('once', 30, { meals: 1, first: 1 })] };
+    assert.deepEqual(guessed(only, [30]), [null]);
   });
 });

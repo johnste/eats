@@ -1,4 +1,5 @@
 import {
+  guessFoods,
   parseWeight,
   rankSuggestions,
   round,
@@ -69,7 +70,7 @@ export function FoodPicker({
    * takes focus away from it, and the next food is the next thing you type.
    */
   const choose = (food: FoodResponse) => {
-    if (!weighIn.take(food)) {
+    if (!weighIn.take(food, guesses)) {
       setPicked(food);
       return;
     }
@@ -77,10 +78,8 @@ export function FoodPicker({
     toSearch();
   };
 
-  /** Every weight has its food: the whole plate onto the log in one go. */
-  const confirm = () => {
-    const slots = weighIn.slots.filter((s) => s.food);
-    if (!weighIn.ready) return;
+  /** The whole plate onto the log in one go, guesses and all. */
+  const confirm = (slots: Slot[]) => {
     addMany.mutate(
       {
         entries: slots.map((s) => ({
@@ -93,7 +92,7 @@ export function FoodPicker({
       {
         onSuccess: (entries) => {
           setLast({ entryIds: entries.map((e) => e.id), slots });
-          weighIn.clear();
+          weighIn.clear(slots);
         },
       },
     );
@@ -116,10 +115,19 @@ export function FoodPicker({
   const suggest = useSuggestions(meal, date, onPlate);
   const typing = parseWeight(weighIn.text);
   const open = weighIn.slots.filter((s) => !s.food);
+  // What the open weights probably are. Worked out afresh from what is
+  // picked, so filling one in updates the rest.
+  const guesses = suggest.data
+    ? guessFoods(suggest.data, open, onPlate)
+    : new Map<string, FoodResponse>();
+  // The row the next food goes to: the one you tapped, or the first with
+  // neither a food nor a guess.
+  const next =
+    weighIn.tapped ?? open.find((s) => !guesses.has(s.id)) ?? open[0] ?? null;
   const waiting = [...open.map((s) => s.grams), ...(typing ? [typing] : [])];
   const activeIndex = Math.max(
     0,
-    open.findIndex((s) => s.id === weighIn.active?.id),
+    open.findIndex((s) => s.id === next?.id),
   );
   const suggested = suggest.data
     ? rankSuggestions(suggest.data, { grams: waiting, activeIndex, exclude: onPlate })
@@ -208,6 +216,9 @@ export function FoodPicker({
       {weighIn.slots.length > 0 && (
         <WeighList
           weighIn={weighIn}
+          guesses={guesses}
+          settling={suggest.isPlaceholderData}
+          nextId={next?.id ?? null}
           mealLabel={MEAL_LABELS[meal].toLowerCase()}
           pending={addMany.isPending}
           onNext={toSearch}
@@ -231,9 +242,7 @@ export function FoodPicker({
                 weightsRef.current?.focus();
               }
             }}
-            placeholder={
-              weighIn.active ? `${round(weighIn.active.grams)} g of…` : 'Search…'
-            }
+            placeholder={next ? `${round(next.grams)} g of…` : 'Search…'}
             type="search"
             autoComplete="off"
             aria-label="Search foods"

@@ -1,6 +1,6 @@
-import { round } from '@eats/shared';
-import type { Ref } from 'react';
-import type { WeighIn } from '../lib/useWeighIn.ts';
+import { round, type FoodResponse } from '@eats/shared';
+import { useRef, type Ref } from 'react';
+import type { Slot, WeighIn } from '../lib/useWeighIn.ts';
 import { Button, EstimatedMark } from './ui.tsx';
 
 /**
@@ -61,24 +61,47 @@ export const SEGMENT =
  * is where the next food you pick goes; tap any row to send it there
  * instead, which also swaps out a food picked by mistake.
  *
+ * A row without a food may show a guess, fainter and with a question mark.
+ * Tap it and pick something else to overrule it.
+ *
  * Nothing here is on the log yet. The button under the list adds the lot at
- * once, and only when every weight has its food.
+ * once, guesses included, and only when every weight has one or the other.
  */
 export function WeighList({
   weighIn,
+  guesses,
+  settling,
+  nextId,
   mealLabel,
   pending,
   onNext,
   onConfirm,
 }: {
   weighIn: WeighIn;
+  /** What the open weights probably are, by slot id. */
+  guesses: ReadonlyMap<string, FoodResponse>;
+  /** The guesses are about to be worked out again. */
+  settling: boolean;
+  /** The row the next food goes to. */
+  nextId: string | null;
   /** "breakfast", for the button. */
   mealLabel: string;
   pending: boolean;
   onNext: () => void;
-  onConfirm: () => void;
+  onConfirm: (slots: Slot[]) => void;
 }) {
-  const open = weighIn.slots.filter((s) => !s.food).length;
+  const filled = weighIn.slots.map((s) => {
+    const food = s.food ?? guesses.get(s.id);
+    return food ? { ...s, food } : s;
+  });
+  const open = filled.filter((s) => !s.food).length;
+  const guessed = weighIn.slots.filter((s) => !s.food && guesses.has(s.id)).length;
+
+  // What the list said when the button went down. Leaving the weights field
+  // finishes a half-typed number, and a fresh guess can land at any moment;
+  // either would otherwise add something you had not seen.
+  const shown = filled.map((s) => `${s.id}:${s.food?.id}`).join();
+  const pressed = useRef<string | null>(null);
   return (
     <div className="space-y-2">
       <ul
@@ -86,7 +109,8 @@ export function WeighList({
         className="divide-line max-h-[35vh] divide-y overflow-y-auto"
       >
         {weighIn.slots.map((s) => {
-          const active = weighIn.active?.id === s.id;
+          const active = nextId === s.id;
+          const guess = s.food ? undefined : guesses.get(s.id);
           return (
             <li
               key={s.id}
@@ -115,6 +139,12 @@ export function WeighList({
                     {s.food.name}
                     <EstimatedMark show={s.food.estimated} />
                   </span>
+                ) : guess ? (
+                  <span className="text-muted truncate italic">
+                    {guess.name}
+                    <EstimatedMark show={guess.estimated} />?
+                    <span className="sr-only"> (a guess)</span>
+                  </span>
                 ) : (
                   <span className={active ? 'text-accent' : 'text-faint'}>
                     {active ? 'Pick a food…' : 'No food yet'}
@@ -135,12 +165,22 @@ export function WeighList({
       </ul>
       <Button
         className="w-full"
-        disabled={!weighIn.ready || pending}
-        onClick={onConfirm}
+        disabled={open > 0 || pending || (guessed > 0 && settling)}
+        onPointerDown={() => {
+          pressed.current = shown;
+        }}
+        onClick={() => {
+          const before = pressed.current;
+          pressed.current = null;
+          // Null is a keyboard press, with no time for the list to change.
+          if (before === null || before === shown) onConfirm(filled);
+        }}
       >
         {open > 0
           ? `Pick ${open === 1 ? 'one more food' : `${open} more foods`}`
-          : `Add ${weighIn.slots.length === 1 ? 'it' : `all ${weighIn.slots.length}`} to ${mealLabel}`}
+          : `Add ${weighIn.slots.length === 1 ? 'it' : `all ${weighIn.slots.length}`} to ${mealLabel}${
+              guessed > 0 ? ` · ${guessed} guessed` : ''
+            }`}
       </Button>
     </div>
   );

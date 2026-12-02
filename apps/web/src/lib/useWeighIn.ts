@@ -84,12 +84,9 @@ const toSlots = (grams: number[]): Slot[] =>
 /** Slots still waiting for a food. */
 const openOf = (s: State): Slot[] => s.slots.filter((x) => !x.food);
 
-/**
- * The active slot: the one you tapped, else the first still waiting. Null
- * once every weight has its food.
- */
-const activeOf = (s: State): Slot | null =>
-  s.slots.find((x) => x.id === s.activeId) ?? openOf(s)[0] ?? null;
+/** The row you tapped, while it is still there. */
+const tappedOf = (s: State): Slot | null =>
+  s.forced ? (s.slots.find((x) => x.id === s.activeId) ?? null) : null;
 
 /** Fold any half-typed weight into a slot, as if a separator had followed it. */
 function committed(s: State): State {
@@ -131,7 +128,8 @@ export function useWeighIn(date: string) {
   return {
     text: state.text,
     slots: state.slots,
-    active: activeOf(state),
+    /** The row you tapped, which takes the next food whatever it holds. */
+    tapped: tappedOf(state),
 
     setText(text: string) {
       const { done, rest } = splitWeights(text);
@@ -163,19 +161,22 @@ export function useWeighIn(date: string) {
      * Put this food on a weight: the slot you tapped, or else the open slot
      * it fits. The slot is returned, filled; null when no slot is open,
      * which is the caller's cue to ask for an amount the usual way.
+     *
+     * `guesses` is what each open slot is taken to be. Picking a guessed food
+     * accepts the guess; any other food goes to a slot without one, so that
+     * guesses you are happy with are not written over.
      */
-    take(food: FoodResponse): Slot | null {
+    take(
+      food: FoodResponse,
+      guesses: ReadonlyMap<string, FoodResponse> = new Map(),
+    ): Slot | null {
       const s = committed(ref.current);
-      const active = activeOf(s);
       const open = openOf(s);
+      const unguessed = open.filter((x) => !guesses.has(x.id));
       const target =
-        s.forced && active
-          ? active
-          : pickSlot(
-              open,
-              active && !active.food ? active.id : null,
-              usualAmount(food),
-            );
+        tappedOf(s) ??
+        open.find((x) => guesses.get(x.id)?.id === food.id) ??
+        pickSlot(unguessed.length > 0 ? unguessed : open, null, usualAmount(food));
       if (!target) {
         apply(s);
         return null;
@@ -187,14 +188,16 @@ export function useWeighIn(date: string) {
       return filled;
     },
 
-    /** Every weight has its food, and there is at least one. */
-    get ready(): boolean {
-      return state.slots.length > 0 && state.slots.every((x) => x.food);
-    },
-
-    /** Done with these: they are on the log now. */
-    clear() {
-      apply({ ...ref.current, slots: [], activeId: null, forced: false });
+    /** Done with these: they are on the log now. Any typed since stay. */
+    clear(done: readonly Slot[]) {
+      const s = ref.current;
+      const ids = new Set(done.map((x) => x.id));
+      apply({
+        ...s,
+        slots: s.slots.filter((x) => !ids.has(x.id)),
+        activeId: null,
+        forced: false,
+      });
     },
 
     /** Back from the log after an undo, ahead of anything typed since. */

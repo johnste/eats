@@ -104,6 +104,10 @@ export function historyScore(
   return 0.65 * rate(food.together, data.contextMeals) + 0.35 * habit;
 }
 
+/** Had often enough to offer at all, rather than a one-off. */
+const isHabit = (f: SuggestedFood, data: SuggestResponse) =>
+  f.meals >= MIN_TIMES || (data.context.length > 0 && f.together >= MIN_TIMES);
+
 /**
  * The foods to offer, best first. A food has to have been a habit or a
  * companion at least twice to be offered at all; past that, its history
@@ -116,12 +120,7 @@ export function rankSuggestions(
 ): SuggestedFood[] {
   const exclude = new Set(ctx.exclude);
   return data.foods
-    .filter((f) => !exclude.has(f.id))
-    .filter((f) =>
-      data.context.length === 0
-        ? f.meals >= MIN_TIMES
-        : f.together >= MIN_TIMES || f.meals >= MIN_TIMES,
-    )
+    .filter((f) => !exclude.has(f.id) && isHabit(f, data))
     .map((f) => {
       const fit = slotFit(usualAmount(f), ctx.grams, ctx.activeIndex);
       const score = historyScore(f, data) * (fit === null ? 1 : 0.25 + 0.75 * fit);
@@ -130,4 +129,61 @@ export function rankSuggestions(
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_SUGGESTIONS)
     .map((x) => x.f);
+}
+
+/** A guess has to look like the weight: within about 40% of the usual. */
+const GUESS_FIT = 0.6;
+
+/** And be something you have fairly often here, not merely the right weight. */
+const GUESS_HISTORY = 0.15;
+
+/** And be this many times as likely as the next best food. */
+const GUESS_LEAD = 1.5;
+
+/**
+ * What each waiting weight probably is, by slot id. Only the clear ones: a
+ * wrong guess costs more than a gap, so a weight two foods could explain is
+ * left for you to pick.
+ *
+ * The surest guess is made first and its food taken out of the running,
+ * which can settle another weight: once the 45 g is the bread, it is no
+ * longer a contender for the 40 g.
+ */
+export function guessFoods(
+  data: SuggestResponse,
+  slots: readonly { id: string; grams: number }[],
+  exclude: readonly string[] = [],
+): Map<string, SuggestedFood> {
+  const guesses = new Map<string, SuggestedFood>();
+  const taken = new Set(exclude);
+  const open = [...slots];
+
+  while (open.length > 0) {
+    let best: {
+      slot: (typeof open)[number];
+      food: SuggestedFood;
+      score: number;
+    } | null = null;
+    for (const slot of open) {
+      const ranked = data.foods
+        .filter((f) => !taken.has(f.id) && isHabit(f, data))
+        .map((food) => {
+          const history = historyScore(food, data);
+          const fit = slotFit(usualAmount(food), [slot.grams]) ?? 0;
+          return { food, history, fit, score: history * fit };
+        })
+        .sort((x, y) => y.score - x.score);
+      const top = ranked[0];
+      if (!top || top.fit < GUESS_FIT || top.history < GUESS_HISTORY) continue;
+      if (top.score < GUESS_LEAD * (ranked[1]?.score ?? 0)) continue;
+      if (!best || top.score > best.score)
+        best = { slot, food: top.food, score: top.score };
+    }
+    if (!best) break;
+    const { slot, food } = best;
+    guesses.set(slot.id, food);
+    taken.add(food.id);
+    open.splice(open.indexOf(slot), 1);
+  }
+  return guesses;
 }
