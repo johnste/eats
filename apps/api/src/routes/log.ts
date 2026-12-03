@@ -138,6 +138,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           name: food.name,
           brand: food.brand,
           estimated: food.estimated,
+          oneOff: food.oneOff,
         },
       };
     },
@@ -207,6 +208,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
             name: food.name,
             brand: food.brand,
             estimated: food.estimated,
+            oneOff: food.oneOff,
           },
         };
       });
@@ -279,6 +281,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           name: existing.food.name,
           brand: existing.food.brand,
           estimated: existing.food.estimated,
+          oneOff: existing.food.oneOff,
         },
       };
     },

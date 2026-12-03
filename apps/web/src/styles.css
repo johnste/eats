@@ -78,6 +78,7 @@
      data colours and danger, so none reads as one of those. */
   --color-estimated: oklch(0.88 0.15 100);
   --color-shared: oklch(0.79 0.14 155);
+  --color-one-off: oklch(0.8 0.13 48);
   --color-hidden: oklch(0.78 0.12 325);
 
   --color-danger: oklch(0.7 0.17 22);

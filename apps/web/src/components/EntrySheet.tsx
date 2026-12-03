@@ -9,7 +9,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Sheet } from './Sheet.tsx';
-import { Button, ErrorNote, EstimatedMark, Field, Toggle } from './ui.tsx';
+import { Button, ErrorNote, EstimatedMark, OneOffMark, Field, Toggle } from './ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { useLogMutations } from '../lib/queries.ts';
 
@@ -58,7 +58,12 @@ export function EntrySheet({
   return (
     <Sheet
       title={entry.food.name}
-      titleMark={<EstimatedMark show={entry.food.estimated} />}
+      titleMark={
+        <>
+          <OneOffMark show={entry.food.oneOff} />
+          <EstimatedMark show={entry.food.estimated} />
+        </>
+      }
       onClose={onClose}
     >
       <div className="space-y-4">

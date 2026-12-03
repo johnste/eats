@@ -21,6 +21,7 @@ import {
   Empty,
   ErrorNote,
   EstimatedMark,
+  OneOffMark,
   Spinner,
 } from '../components/ui.tsx';
 import {
@@ -347,6 +348,7 @@ export function Today() {
                             >
                               <span className="text-ink flex items-center text-[13px] leading-tight">
                                 <span className="truncate">{entry.food.name}</span>
+                                <OneOffMark show={entry.food.oneOff} />
                                 <EstimatedMark show={entry.food.estimated} />
                               </span>
                               <span className="text-faint nums block truncate text-[11px]">

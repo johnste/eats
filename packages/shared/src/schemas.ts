@@ -260,6 +260,8 @@ export const logEntryResponse = macrosResponse.extend({
     name: z.string(),
     brand: z.string().nullable(),
     estimated: z.boolean(),
+    /** A dish logged once, not a food that is kept. */
+    oneOff: z.boolean(),
   }),
 });
 

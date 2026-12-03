@@ -105,6 +105,12 @@ const STATUS = {
     color: 'text-estimated',
     d: 'M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16',
   },
+  // A fork and a knife: a dish, eaten once.
+  oneOff: {
+    label: 'One-off',
+    color: 'text-one-off',
+    d: 'M4 3v5a3 3 0 0 0 6 0V3M7 3v18M17 21v-7h-3V8c0-3 1.5-5 3-5z',
+  },
   // Books on a shelf: from a library everyone here uses.
   shared: {
     label: 'Shared',
@@ -159,6 +165,12 @@ export function EstimatedMark({ show = true }: { show?: boolean }) {
   return (
     <StatusIcon status="estimated" className="ml-1 size-[0.85em] align-[-0.06em]" />
   );
+}
+
+/** Beside the name of a dish logged once, not kept as a food. */
+export function OneOffMark({ show = true }: { show?: boolean }) {
+  if (!show) return null;
+  return <StatusIcon status="oneOff" className="ml-1 size-[0.9em] align-[-0.1em]" />;
 }
 
 /**

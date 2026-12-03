@@ -854,7 +854,7 @@ async function callTool(
       return `${meal}:\n${rows
         .map(
           (e) =>
-            `  ${e.food.name}${e.food.estimated ? ' (values estimated)' : ''} — ` +
+            `  ${e.food.name}${e.food.oneOff ? ' (one-off)' : ''}${e.food.estimated ? ' (values estimated)' : ''} — ` +
             `${describeGrams(e.grams, e.gramsEstimated)}, ${Math.round(e.kcal)} kcal` +
             (editable ? ` [id ${e.id}]` : ''),
         )
