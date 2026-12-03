@@ -51,7 +51,9 @@ export function Marquee({
           dropping the whole block. */}
       <span
         ref={inner}
-        className={moves ? 'motion-safe:animate-drift motion-safe:inline-block' : ''}
+        // The sliver of padding is for italics, whose last letter leans out
+        // of its own box and would be clipped.
+        className={`pr-1 ${moves ? 'motion-safe:animate-drift motion-safe:inline-block' : ''}`}
         style={
           moves
             ? ({

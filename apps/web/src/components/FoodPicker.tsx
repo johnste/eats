@@ -15,7 +15,7 @@ import { BottomBar, BottomBarSpacer } from './BottomBar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { Button, Empty, ErrorNote, EstimatedMark, Field, Spinner } from './ui.tsx';
 import { AddSplitButton } from './MealMenu.tsx';
-import { SEGMENT, WeighList, WeightsInput } from './WeighIn.tsx';
+import { AddPlate, SEGMENT, WeighList, WeightsInput } from './WeighIn.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import {
   keys,
@@ -217,12 +217,8 @@ export function FoodPicker({
         <WeighList
           weighIn={weighIn}
           guesses={guesses}
-          settling={suggest.isPlaceholderData}
           nextId={next?.id ?? null}
-          mealLabel={MEAL_LABELS[meal].toLowerCase()}
-          pending={addMany.isPending}
           onNext={toSearch}
-          onConfirm={confirm}
         />
       )}
       <div className="flex gap-2">
@@ -249,6 +245,18 @@ export function FoodPicker({
             className={`${SEGMENT} min-w-0 flex-1 rounded-r-full pr-4 pl-3`}
           />
         </div>
+        {/* Left of the scanner, so that when it goes after adding, a second
+            tap lands in the search field and not on the camera. */}
+        {weighIn.slots.length > 0 && (
+          <AddPlate
+            weighIn={weighIn}
+            guesses={guesses}
+            settling={suggest.isPlaceholderData}
+            mealLabel={MEAL_LABELS[meal].toLowerCase()}
+            pending={addMany.isPending}
+            onConfirm={confirm}
+          />
+        )}
         <Button
           variant="ghost"
           onClick={() => setScanning(true)}
