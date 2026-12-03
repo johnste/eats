@@ -130,13 +130,28 @@ export function Foods() {
   const [merging, setMerging] = useState(false);
   /** What the last bulk action did, said once. */
   const [notice, setNotice] = useState<string | null>(null);
-  const toggle = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
+  /** The row last ticked or unticked, which a shift-click ranges from. */
+  const anchor = useRef<string | null>(null);
+  const toggle = (id: string, range: boolean, rows: readonly MyFoodResponse[]) => {
+    const prev = selected ?? new Set<string>();
+    const next = new Set(prev);
+    const from = rows.findIndex((f) => f.id === anchor.current);
+    const to = rows.findIndex((f) => f.id === id);
+    if (range && from >= 0 && to >= 0) {
+      // Every row between does what the first one did, so a range can be
+      // unticked as well as ticked. The anchor stays put, as in a file list,
+      // so a second shift-click reaches from the same row.
+      const on = prev.has(rows[from]!.id);
+      for (const f of rows.slice(Math.min(from, to), Math.max(from, to) + 1))
+        if (on) next.add(f.id);
+        else next.delete(f.id);
+    } else {
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return next;
-    });
+      anchor.current = id;
+    }
+    setSelected(next);
+  };
 
   // Back to where you were in the list. Saved as you scroll rather than on
   // the way out: by the time a page is told it is leaving, the next page has
@@ -251,12 +266,15 @@ export function Foods() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setFilter(f.key)}
-                  className={`min-h-11 rounded-full border px-3.5 text-[13px] ${
+                  className={`flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] ${
                     on
                       ? 'border-accent bg-accent-soft text-accent font-medium'
                       : 'border-line text-muted'
                   }`}
                 >
+                  {(f.key === 'shared' || f.key === 'hidden') && (
+                    <StatusIcon status={f.key} />
+                  )}
                   {f.label} <span className="nums opacity-70">{count}</span>
                 </button>
               );
@@ -299,6 +317,7 @@ export function Foods() {
                 variant="ghost"
                 onClick={() => {
                   setNotice(null);
+                  anchor.current = null;
                   setSelected(new Set());
                 }}
               >
@@ -331,27 +350,33 @@ export function Foods() {
                   <button
                     type="button"
                     aria-pressed={selected ? selected.has(f.id) : undefined}
-                    onClick={() =>
-                      selected
-                        ? toggle(f.id)
-                        : // A shared food's values aren't yours to edit, so a
-                          // tap goes to what you can do with it.
-                          isShared(f)
-                          ? (setNotice(null), setSelected(new Set([f.id])))
-                          : navigate(`/foods/${f.id}/edit?from=foods`)
-                    }
+                    // Shift-clicking would otherwise select the text between.
+                    onMouseDown={(e) => {
+                      if (e.shiftKey) e.preventDefault();
+                    }}
+                    onClick={(e) => {
+                      if (selected) toggle(f.id, e.shiftKey, shown);
+                      // A shared food's values aren't yours to edit, so a tap
+                      // goes to what you can do with it.
+                      else if (isShared(f) || e.shiftKey) {
+                        setNotice(null);
+                        anchor.current = f.id;
+                        setSelected(new Set([f.id]));
+                      } else navigate(`/foods/${f.id}/edit?from=foods`);
+                    }}
                     className={`${ROW} gap-3`}
                   >
                     {selected && <Tick on={selected.has(f.id)} />}
                     <FoodName name={f.name} brand={f.brand} estimated={f.estimated} />
-                    {isShared(f) && (
-                      <span className="text-faint ml-auto shrink-0 text-[11px]">
-                        shared
+                    {(isShared(f) || f.hidden) && (
+                      <span className="text-faint ml-auto flex shrink-0 gap-1.5">
+                        {f.hidden && <StatusIcon status="hidden" labelled />}
+                        {isShared(f) && <StatusIcon status="shared" labelled />}
                       </span>
                     )}
                     {f.entries > 0 && (
                       <span
-                        className={`text-faint nums shrink-0 text-[13px] ${isShared(f) ? '' : 'ml-auto'}`}
+                        className={`text-faint nums shrink-0 text-[13px] ${isShared(f) || f.hidden ? '' : 'ml-auto'}`}
                       >
                         <span aria-hidden>{f.entries}×</span>
                         <span className="sr-only">
@@ -398,6 +423,46 @@ export function Foods() {
         />
       )}
     </>
+  );
+}
+
+const STATUS = {
+  // Books on a shelf: from a library everyone here uses.
+  shared: {
+    label: 'Shared',
+    d: 'M4 4v16M9 4v16M13.5 4.5l5 15M2.5 20h19',
+  },
+  // An eye, struck through.
+  hidden: {
+    label: 'Hidden',
+    d: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 4l16 16',
+  },
+} as const;
+
+/** The same icon on a row and on the filter that names it. */
+function StatusIcon({
+  status,
+  labelled = false,
+}: {
+  status: keyof typeof STATUS;
+  /** Says what it means; off beside its own name. */
+  labelled?: boolean;
+}) {
+  const { label, d } = STATUS[status];
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-4 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...(labelled ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+    >
+      {labelled && <title>{label}</title>}
+      <path d={d} />
+    </svg>
   );
 }
 
