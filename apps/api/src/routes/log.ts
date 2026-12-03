@@ -99,7 +99,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
     },
     async (req, reply) => {
       const user = await requireUser(req);
-      const { foodId, grams, meal, loggedOn } = req.body;
+      const { foodId, grams, meal, loggedOn, gramsEstimated = false } = req.body;
 
       const [food] = await db.select().from(foods).where(eq(foods.id, foodId)).limit(1);
       if (!food) return reply.status(404).send({ error: 'No such food.' });
@@ -113,6 +113,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           loggedOn,
           meal,
           grams,
+          gramsEstimated,
           kcal: macros.kcal,
           proteinG: macros.proteinG,
           carbsG: macros.carbsG,
@@ -125,6 +126,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         id: row.id,
         meal: row.meal,
         grams: row.grams,
+        gramsEstimated: row.gramsEstimated,
         loggedOn: row.loggedOn,
         kcal: row.kcal,
         proteinG: row.proteinG,
@@ -177,6 +179,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
               loggedOn: e.loggedOn,
               meal: e.meal,
               grams: e.grams,
+              gramsEstimated: e.gramsEstimated ?? false,
               kcal: macros.kcal,
               proteinG: macros.proteinG,
               carbsG: macros.carbsG,
@@ -192,6 +195,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           id: row.id,
           meal: row.meal,
           grams: row.grams,
+          gramsEstimated: row.gramsEstimated,
           loggedOn: row.loggedOn,
           kcal: row.kcal,
           proteinG: row.proteinG,
@@ -229,6 +233,11 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
       if (!existing) return reply.status(404).send({ error: 'No such entry.' });
 
       const grams = req.body.grams ?? existing.entry.grams;
+      // A new amount is taken as weighed unless it says otherwise; moving an
+      // entry leaves the mark alone.
+      const gramsEstimated =
+        req.body.gramsEstimated ??
+        (grams === existing.entry.grams && existing.entry.gramsEstimated);
       const meal = req.body.meal ?? existing.entry.meal;
       const loggedOn = req.body.loggedOn ?? existing.entry.loggedOn;
       // Changing the amount re-snapshots against the food as it is now. That is
@@ -240,6 +249,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         .update(logEntries)
         .set({
           grams,
+          gramsEstimated,
           meal,
           loggedOn,
           kcal: macros.kcal,
@@ -257,6 +267,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         id: row.id,
         meal: row.meal,
         grams: row.grams,
+        gramsEstimated: row.gramsEstimated,
         loggedOn: row.loggedOn,
         kcal: row.kcal,
         proteinG: row.proteinG,

@@ -117,7 +117,12 @@ export const api = {
     send<LogEntryResponse[]>('POST', '/log/batch', body),
   updateEntry: (
     id: string,
-    body: { grams?: number; meal?: string; loggedOn?: string },
+    body: {
+      grams?: number;
+      meal?: string;
+      loggedOn?: string;
+      gramsEstimated?: boolean;
+    },
   ) => send<LogEntryResponse>('PATCH', `/log/${id}`, body),
   deleteEntry: (id: string) => send<{ ok: boolean }>('DELETE', `/log/${id}`),
 

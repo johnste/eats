@@ -1,5 +1,6 @@
 import {
   addDays,
+  daysBetween,
   MEALS,
   scaleMacros,
   servingInput,
@@ -12,7 +13,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppDeps } from '../app.ts';
 import type { Database } from '../db/client.ts';
-import { foods, logEntries } from '../db/schema.ts';
+import { foods, logEntries, users } from '../db/schema.ts';
 import {
   foodSources,
   insertCustomFood,
@@ -21,7 +22,13 @@ import {
   setPortions,
   withServings,
 } from '../lib/foods.ts';
-import { entriesForRange, goalOn, snapshotFor, totalsOf } from '../lib/log.ts';
+import {
+  daySummaries,
+  entriesForRange,
+  goalOn,
+  snapshotFor,
+  totalsOf,
+} from '../lib/log.ts';
 import { AttemptLimiter } from '../lib/attempts.ts';
 import { findDuplicates, mergeFoods, type MergeFailure } from '../lib/dedupe.ts';
 import { resolveAccessToken, SCOPE } from '../lib/oauth.ts';
@@ -34,10 +41,11 @@ import { resolveToken, type TokenOwner } from '../lib/tokens.ts';
  * plain JSON rather than SSE -- the spec allows either, and nothing here
  * streams or pushes, so a session layer would be machinery with no purpose.
  *
- * Deliberately narrow: search, log, and read back today. An agent token
- * cannot read your history, your weights, or your profile, and cannot delete
- * anything. A token pasted into a chat is a token given to that provider, so
- * the worst case is somebody adding junk to today -- visible, and removable.
+ * Deliberately narrow: search, log, and read back or correct today and
+ * yesterday. An agent cannot see your weight or your profile, and older days
+ * only if you have switched that on in Settings, and then only to read. A
+ * token pasted into a chat is a token given to that provider, so the worst
+ * case is kept small: changes to the last two days, visible and fixable.
  */
 
 const PROTOCOL_VERSION = '2025-06-18';
@@ -82,6 +90,21 @@ const text = (body: string, isError = false): ToolResult => ({
 export const isEditableDay = (date: string, today = toDateKey()): boolean =>
   date === today || date === addDays(today, -1);
 
+/**
+ * The days an agent may read: the editable ones, and with the owner's
+ * agentHistory switch on, any day before them. Reading back far is safe in
+ * the way editing is not, but it shows a whole diary to whoever runs the
+ * agent, so it is the owner's to turn on rather than part of connecting.
+ */
+export const isReadableDay = (
+  date: string,
+  history: boolean,
+  today = toDateKey(),
+): boolean => isEditableDay(date, today) || (history && date < today);
+
+/** The longest run of days get_days returns at once. */
+export const MAX_RANGE_DAYS = 31;
+
 const dayArg = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
@@ -104,6 +127,8 @@ export const logArgs = z.object({
   createNew: z.boolean().optional(),
   /** The per-100g values are a guess, not read off a label. */
   estimated: z.boolean().optional(),
+  /** The weight is a guess, not weighed. */
+  gramsEstimated: z.boolean().optional(),
   kcal100g: z.number().min(0).max(900).optional(),
   protein100g: z.number().min(0).max(100).optional(),
   carbs100g: z.number().min(0).max(100).optional(),
@@ -119,11 +144,17 @@ export const portionArgs = z.object({
 
 export const dayArgs = z.object({ date: dayArg });
 
+export const daysArgs = z.object({
+  from: dayArg.unwrap(),
+  to: dayArg,
+});
+
 export const moveArgs = z.object({
   entryId: z.uuid(),
   meal: z.enum(MEALS).optional(),
   date: dayArg,
   grams: z.number().positive().max(5000).optional(),
+  gramsEstimated: z.boolean().optional(),
 });
 
 export const deleteArgs = z.object({ entryId: z.uuid() });
@@ -183,7 +214,10 @@ export const TOOLS = [
       "Add food to today's log. Either pass foodId from search_foods, or " +
       'describe a food not in the database by giving name plus all four per-100g ' +
       'values (kcal100g, protein100g, carbs100g, fat100g) — a new food is then ' +
-      'created and logged. Amount is always in grams. Only give macros you are ' +
+      'created and logged. Amount is always in grams; when you judged it ' +
+      'yourself, as from a photo, set gramsEstimated: true. That is about the ' +
+      'weight, and estimated is about the per-100g values: set either, both ' +
+      'or neither. Only give macros you are ' +
       'confident about; ask the user rather than guessing at a packet you cannot see. ' +
       'For something with no label -- home cooking, a dish out -- a reasoned ' +
       'estimate is fine: set estimated: true, and keep the name plain (no ' +
@@ -227,6 +261,13 @@ export const TOOLS = [
             'When creating a food: true if the per-100g values are your ' +
             'estimate rather than read from a label or a database.',
         },
+        gramsEstimated: {
+          type: 'boolean',
+          description:
+            'True if the weight is a guess -- judged from a photo, or a ' +
+            'description like "a bowl of". False or left out when the user ' +
+            'gave grams, or a counted portion of known weight.',
+        },
         portions: {
           ...PORTIONS_SCHEMA,
           description:
@@ -245,15 +286,34 @@ export const TOOLS = [
     description:
       "Read back a day: totals, the day's goal if one is set, and every entry " +
       'grouped by meal, each with the id that move_entry and delete_entry take. ' +
-      'Defaults to today; yesterday is the furthest back available.',
+      'Defaults to today. Marks estimated weights and estimated values. Days ' +
+      'before yesterday can be read when the user asks about them, if they ' +
+      'have allowed it in Settings; those come without ids, being read-only.',
     inputSchema: {
       type: 'object',
       properties: {
         date: {
           type: 'string',
-          description: 'YYYY-MM-DD. Today if omitted, and only yesterday otherwise.',
+          description: 'YYYY-MM-DD. Today if omitted.',
         },
       },
+    },
+  },
+  {
+    name: 'get_days',
+    title: 'Read totals for several days',
+    description:
+      'Totals and goal for each day in a range, for questions about a week or ' +
+      `a month. At most ${MAX_RANGE_DAYS} days at a time; use get_day for what was ` +
+      'eaten on one of them. Only when the user asks about earlier days, and ' +
+      'only if they have allowed it in Settings.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'First day, YYYY-MM-DD' },
+        to: { type: 'string', description: 'Last day, YYYY-MM-DD. Today if omitted.' },
+      },
+      required: ['from'],
     },
   },
   {
@@ -274,6 +334,12 @@ export const TOOLS = [
         },
         date: { type: 'string', description: 'Move it to this day (YYYY-MM-DD)' },
         grams: { type: 'number', description: 'Correct the amount' },
+        gramsEstimated: {
+          type: 'boolean',
+          description:
+            'Whether the weight is a guess. A corrected amount counts as ' +
+            'weighed unless this is true.',
+        },
       },
       required: ['entryId'],
     },
@@ -377,6 +443,26 @@ const refuseDay = (date: string): string =>
   `${date} is outside what can be changed from here. Only ${toDateKey()} ` +
   `(today) and ${addDays(toDateKey(), -1)} (yesterday) are editable — older ` +
   'days have to be edited in the app.';
+
+const refuseRead = (date: string, history: boolean): string =>
+  history
+    ? `${date} is in the future.`
+    : `${date} cannot be read from here. Only today and yesterday can, unless ` +
+      'the user turns on "Read earlier days" under Agent access in the ' +
+      "app's Settings.";
+
+async function readsHistory(db: Database, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ agentHistory: users.agentHistory })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.agentHistory ?? false;
+}
+
+/** "~150g (weight estimated)": a guess never reads as a measurement. */
+export const describeGrams = (grams: number, estimated: boolean): string =>
+  estimated ? `~${grams}g (weight estimated)` : `${grams}g`;
 
 async function callTool(
   db: Database,
@@ -525,6 +611,7 @@ async function callTool(
       loggedOn,
       meal: a.meal as Meal,
       grams: a.grams,
+      gramsEstimated: a.gramsEstimated ?? false,
       kcal: macros.kcal,
       proteinG: macros.proteinG,
       carbsG: macros.carbsG,
@@ -532,7 +619,7 @@ async function callTool(
     });
 
     return text(
-      `Logged ${a.grams}g of ${food.name} to ${a.meal} on ${loggedOn}: ` +
+      `Logged ${describeGrams(a.grams, a.gramsEstimated ?? false)} of ${food.name} to ${a.meal} on ${loggedOn}: ` +
         `${macros.kcal} kcal, ${macros.proteinG}g protein, ` +
         `${macros.carbsG}g carbs, ${macros.fatG}g fat.` +
         (created && a.portions?.length
@@ -561,7 +648,9 @@ async function callTool(
     if (!parsed.success)
       return text(`Invalid arguments: ${parsed.error.message}`, true);
     const date = parsed.data.date ?? toDateKey();
-    if (!isEditableDay(date)) return text(refuseDay(date), true);
+    const history = await readsHistory(db, owner.id);
+    if (!isReadableDay(date, history)) return text(refuseRead(date, history), true);
+    const editable = isEditableDay(date);
     const entries = await entriesForRange(db, owner.id, date, date);
     const totals = totalsOf(entries);
     const goal = await goalOn(db, owner.id, date);
@@ -576,7 +665,9 @@ async function callTool(
       return `${meal}:\n${rows
         .map(
           (e) =>
-            `  ${e.food.name} — ${e.grams}g, ${Math.round(e.kcal)} kcal [id ${e.id}]`,
+            `  ${e.food.name}${e.food.estimated ? ' (values estimated)' : ''} — ` +
+            `${describeGrams(e.grams, e.gramsEstimated)}, ${Math.round(e.kcal)} kcal` +
+            (editable ? ` [id ${e.id}]` : ''),
         )
         .join('\n')}`;
     }).filter(Boolean);
@@ -591,6 +682,32 @@ async function callTool(
         : ' (no goal set)');
 
     return text(`${summary}\n\n${byMeal.join('\n')}`);
+  }
+
+  if (name === 'get_days') {
+    const parsed = daysArgs.safeParse(args ?? {});
+    if (!parsed.success)
+      return text(`Invalid arguments: ${parsed.error.message}`, true);
+    const { from, to = toDateKey() } = parsed.data;
+    if (from > to) return text('`from` must not be after `to`.', true);
+    if (daysBetween(from, to) > MAX_RANGE_DAYS)
+      return text(`At most ${MAX_RANGE_DAYS} days at a time.`, true);
+    const history = await readsHistory(db, owner.id);
+    for (const date of [from, to]) {
+      if (!isReadableDay(date, history)) return text(refuseRead(date, history), true);
+    }
+    const days = await daySummaries(db, owner.id, from, to);
+    return text(
+      days
+        .map((d) =>
+          d.kcal === null
+            ? `${d.date}: nothing logged`
+            : `${d.date}: ${Math.round(d.kcal)} kcal, ${Math.round(d.proteinG ?? 0)}g protein, ` +
+              `${Math.round(d.carbsG ?? 0)}g carbs, ${Math.round(d.fatG ?? 0)}g fat` +
+              (d.goal ? ` (goal ${d.goal.calories} kcal)` : ''),
+        )
+        .join('\n'),
+    );
   }
 
   if (name === 'set_portions') {
@@ -699,17 +816,19 @@ async function callTool(
 
     const meal = move.meal ?? row.entry.meal;
     const grams = move.grams ?? row.entry.grams;
+    const gramsEstimated =
+      move.gramsEstimated ?? (grams === row.entry.grams && row.entry.gramsEstimated);
     // Re-snapshotted from the food, the same as the app does, so a corrected
     // amount carries corrected macros rather than the old ones scaled.
     const macros = snapshotFor(row.food, grams);
 
     await db
       .update(logEntries)
-      .set({ loggedOn, meal, grams, ...macros })
+      .set({ loggedOn, meal, grams, gramsEstimated, ...macros })
       .where(eq(logEntries.id, a.entryId));
 
     return text(
-      `${row.food.name} is now ${grams}g in ${meal} on ${loggedOn}: ` +
+      `${row.food.name} is now ${describeGrams(grams, gramsEstimated)} in ${meal} on ${loggedOn}: ` +
         `${macros.kcal} kcal, ${macros.proteinG}g protein, ` +
         `${macros.carbsG}g carbs, ${macros.fatG}g fat.`,
     );
@@ -850,8 +969,13 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
                 'When a food has a natural portion -- a slice, a bar, a ' +
                 'glass -- give it with portions when creating the food, or ' +
                 'set_portions later; the app offers portions as shortcuts.\n\n' +
-                'Today and yesterday are the only days that can be read or ' +
-                'changed from here.',
+                'There are two kinds of guess, marked separately. ' +
+                'gramsEstimated: you judged the weight, as from a photo. ' +
+                'estimated: you judged the per-100g values of a new food. A ' +
+                'photo of a known food is usually only the first.\n\n' +
+                'Only today and yesterday can be changed. Earlier days can be ' +
+                'read with get_day and get_days when the user asks about ' +
+                'them, if they have allowed it in Settings.',
             });
           }
 

@@ -9,7 +9,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Sheet } from './Sheet.tsx';
-import { Button, ErrorNote, EstimatedMark, Field } from './ui.tsx';
+import { Button, ErrorNote, EstimatedMark, Field, Toggle } from './ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { useLogMutations } from '../lib/queries.ts';
 
@@ -30,6 +30,12 @@ export function EntrySheet({
   onClose: () => void;
 }) {
   const [grams, setGrams] = useState(String(round(entry.grams)));
+  const [guessed, setGuessed] = useState(entry.gramsEstimated);
+  /** A new amount is taken as weighed, until you say it is not. */
+  const changeGrams = (next: string) => {
+    setGrams(next);
+    setGuessed(false);
+  };
   const [meal, setMeal] = useState<Meal>(entry.meal);
   const [loggedOn, setLoggedOn] = useState(entry.loggedOn);
   const { update, copy, remove } = useLogMutations(date);
@@ -59,7 +65,7 @@ export function EntrySheet({
         <Field
           label="Amount"
           value={grams}
-          onChange={(e) => setGrams(e.target.value)}
+          onChange={(e) => changeGrams(e.target.value)}
           inputMode="decimal"
           suffix="g"
           invalid={grams !== '' && !valid}
@@ -71,7 +77,7 @@ export function EntrySheet({
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setGrams(String(s.grams))}
+                onClick={() => changeGrams(String(s.grams))}
                 className="border-line text-muted active:bg-surface rounded-full border px-3 py-1.5 text-[13px]"
               >
                 {s.label} · {round(s.grams)} g
@@ -79,6 +85,13 @@ export function EntrySheet({
             ))}
           </div>
         )}
+
+        <Toggle
+          label="Estimated weight"
+          hint="Judged by eye, not weighed. Shown with a ~ on the day."
+          checked={guessed}
+          onChange={setGuessed}
+        />
 
         <fieldset>
           <legend className="text-muted mb-1.5 text-[13px] font-medium">Meal</legend>
@@ -150,7 +163,13 @@ export function EntrySheet({
             disabled={!valid || busy}
             onClick={() =>
               update.mutate(
-                { id: entry.id, grams: value, meal, loggedOn },
+                {
+                  id: entry.id,
+                  grams: value,
+                  gramsEstimated: guessed,
+                  meal,
+                  loggedOn,
+                },
                 { onSuccess: onClose },
               )
             }
@@ -167,6 +186,7 @@ export function EntrySheet({
                 {
                   foodId: entry.food.id,
                   grams: value,
+                  gramsEstimated: guessed,
                   meal,
                   loggedOn,
                 },

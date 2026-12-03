@@ -38,6 +38,7 @@ export interface DayEntry extends Macros {
   id: string;
   meal: Meal;
   grams: number;
+  gramsEstimated: boolean;
   loggedOn: string;
   food: { id: string; name: string; brand: string | null; estimated: boolean };
 }
@@ -59,6 +60,7 @@ export async function entriesForRange(
     id: entry.id,
     meal: entry.meal,
     grams: entry.grams,
+    gramsEstimated: entry.gramsEstimated,
     loggedOn: entry.loggedOn,
     kcal: entry.kcal,
     proteinG: entry.proteinG,

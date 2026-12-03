@@ -146,6 +146,15 @@ function AgentAccessCard() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['connections'] }),
   });
 
+  const profile = useProfile();
+  const saveHistory = useMutation({
+    mutationFn: (agentHistory: boolean) => {
+      if (!profile.data) throw new Error('Profile not loaded yet.');
+      return api.saveProfile({ ...profile.data, agentHistory });
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.profile }),
+  });
+
   const mcpUrl = `${window.location.origin}/mcp`;
 
   return (
@@ -154,7 +163,7 @@ function AgentAccessCard() {
       hint={
         connections.data?.length ? `${connections.data.length} connected` : undefined
       }
-      description="Let an AI assistant search foods, log meals, and read back today and yesterday — including moving or removing entries it got wrong. It cannot reach further back than yesterday, see your weight, or change your account."
+      description="Let an AI assistant search foods, log meals, and read back today and yesterday — including moving or removing entries it got wrong. It cannot change older days, see your weight, or change your account."
     >
       <div className="bg-surface border-line mb-4 rounded-xl border p-3">
         <p className="text-muted mb-1 text-[11px] font-medium">Address</p>
@@ -163,6 +172,19 @@ function AgentAccessCard() {
           Paste this into Claude as a custom connector and approve it in the browser. No
           phrase needed.
         </p>
+      </div>
+
+      <div className="mb-4">
+        <Toggle
+          label="Read earlier days"
+          hint="Lets every connected assistant read your whole food log, not just today and yesterday. Older days still can't be changed."
+          checked={profile.data?.agentHistory ?? false}
+          disabled={!profile.data || saveHistory.isPending}
+          onChange={(next) => saveHistory.mutate(next)}
+        />
+        {saveHistory.error instanceof ApiError && (
+          <ErrorNote>{saveHistory.error.message}</ErrorNote>
+        )}
       </div>
 
       {(connections.data?.length ?? 0) > 0 && (

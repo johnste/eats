@@ -45,6 +45,11 @@ export const profileBody = z.object({
   useOffBarcode: z.boolean(),
   /** Show the seeded Livsmedelsverket foods in search results. */
   useSlv: z.boolean(),
+  /**
+   * Let agents read days before yesterday. Optional, so saving the rest of
+   * the profile leaves it as it is.
+   */
+  agentHistory: z.boolean().optional(),
 });
 
 export const goalBody = z.object({
@@ -217,6 +222,8 @@ export const createLogBody = z.object({
   grams: z.number().min(0.1).max(5000),
   meal: mealSchema,
   loggedOn: dateKey,
+  /** The weight is a guess, not weighed. */
+  gramsEstimated: z.boolean().optional(),
 });
 
 /** Several entries at once, all or nothing -- one weighed sandwich. */
@@ -229,6 +236,8 @@ export const updateLogBody = z.object({
   meal: mealSchema.optional(),
   /** Changing this moves the entry to another day. */
   loggedOn: dateKey.optional(),
+  /** Left out, a changed amount counts as weighed. */
+  gramsEstimated: z.boolean().optional(),
 });
 
 export const macrosResponse = z.object({
@@ -242,6 +251,7 @@ export const logEntryResponse = macrosResponse.extend({
   id: z.string(),
   meal: mealSchema,
   grams: z.number(),
+  gramsEstimated: z.boolean(),
   loggedOn: dateKey,
   food: z.object({
     id: z.string(),

@@ -96,7 +96,7 @@ handed back so the call can be repeated with a `foodId`; `createNew: true`
 gets past it when the food genuinely is different. A near miss is allowed but
 reported, so the next call is more likely to search first.
 
-**An agent can only touch today and yesterday.** `isEditableDay` gates every
+**An agent can only change today and yesterday.** `isEditableDay` gates every
 one of those tools, on the day being named *and* on the day an entry
 currently sits on — otherwise an old day could be emptied an entry at a time
 without its date ever being mentioned. The reasoning is that an agent
@@ -173,7 +173,9 @@ would try, and no rate limit rescues a secret that is in that set.
 ### Either way
 
 An agent can log, correct and remove food on today and yesterday. It cannot
-reach further back, cannot see your weight, and cannot touch the account.
+change anything older, and can read older days only if their owner has turned
+on "Read earlier days" in Settings. It cannot see your weight or touch the
+account.
 Every lookup is scoped to the token's owner, so an id from another account
 resolves to nothing. Revoking takes effect on the next request.
 

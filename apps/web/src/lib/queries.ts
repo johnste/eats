@@ -205,6 +205,7 @@ export function useLogMutations(date: string) {
       grams?: number;
       meal?: string;
       loggedOn?: string;
+      gramsEstimated?: boolean;
     }) => api.updateEntry(vars.id, vars),
     onSuccess: (_entry, vars) => {
       settle();

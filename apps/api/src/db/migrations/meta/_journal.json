@@ -78,6 +78,13 @@
       "when": 1796220178355,
       "tag": "0010_hidden_foods",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796296821055,
+      "tag": "0011_estimated_weights",
+      "breakpoints": true
     }
   ]
 }

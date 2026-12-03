@@ -118,6 +118,23 @@ export function EstimatedMark({ show = true }: { show?: boolean }) {
   );
 }
 
+/**
+ * Before a weight that was judged rather than weighed: "~150 g". A different
+ * mark from EstimatedMark, because it says a different thing -- the food's
+ * values may be exact while the amount is a guess, or the other way round.
+ */
+export function AboutMark({ show = true }: { show?: boolean }) {
+  if (!show) return null;
+  return (
+    <>
+      <span aria-hidden className="text-accent font-semibold">
+        ~
+      </span>
+      <span className="sr-only">about </span>
+    </>
+  );
+}
+
 export function Toggle({
   label,
   hint,

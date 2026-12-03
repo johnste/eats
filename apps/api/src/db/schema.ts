@@ -59,6 +59,8 @@ export const users = pgTable('users', {
   useOffBarcode: boolean('use_off_barcode').notNull().default(true),
   /** Livsmedelsverket in search. It has no barcodes, so search is all it does. */
   useSlv: boolean('use_slv').notNull().default(true),
+  /** Agents may read days before yesterday. Off until you say so. */
+  agentHistory: boolean('agent_history').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -183,6 +185,11 @@ export const logEntries = pgTable(
     loggedOn: date('logged_on').notNull(),
     meal: mealEnum('meal').notNull(),
     grams: real('grams').notNull(),
+    /**
+     * The weight is a guess -- judged from a photo, say -- not read off a
+     * scale. Separate from foods.estimated, which is about the food's values.
+     */
+    gramsEstimated: boolean('grams_estimated').notNull().default(false),
     kcal: real('kcal').notNull(),
     proteinG: real('protein_g').notNull(),
     carbsG: real('carbs_g').notNull(),

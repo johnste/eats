@@ -15,7 +15,14 @@ import {
   MacroSplit,
   type MacroFocus,
 } from '../components/Macros.tsx';
-import { Card, Empty, ErrorNote, EstimatedMark, Spinner } from '../components/ui.tsx';
+import {
+  AboutMark,
+  Card,
+  Empty,
+  ErrorNote,
+  EstimatedMark,
+  Spinner,
+} from '../components/ui.tsx';
 import {
   useDay,
   useLogMutations,
@@ -371,6 +378,7 @@ export function Today() {
                                 <EstimatedMark show={entry.food.estimated} />
                               </span>
                               <span className="text-faint nums block truncate text-[11px]">
+                                <AboutMark show={entry.gramsEstimated} />
                                 {round(entry.grams)} g
                                 {entry.food.brand && ` · ${entry.food.brand}`}
                               </span>

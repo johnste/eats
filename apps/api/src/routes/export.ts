@@ -64,6 +64,7 @@ export const exportRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           loggedOn: logEntries.loggedOn,
           meal: logEntries.meal,
           grams: logEntries.grams,
+          gramsEstimated: logEntries.gramsEstimated,
           kcal: logEntries.kcal,
           proteinG: logEntries.proteinG,
           carbsG: logEntries.carbsG,

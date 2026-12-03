@@ -353,8 +353,9 @@ export const oauthRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
            <li>Add food to a meal on your log</li>
            <li>Read back today and yesterday</li>
            <li>Move or remove entries on those two days</li>
+           <li>Read earlier days, only if you turn that on in Settings</li>
          </ul>
-         <p>It cannot reach further back than yesterday, cannot see your
+         <p>It cannot change anything before yesterday, cannot see your
             weight, and cannot change your account.</p>
          <form method="post" action="/oauth/authorize">
            ${hidden}

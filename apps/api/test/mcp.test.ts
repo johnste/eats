@@ -3,8 +3,11 @@ import { describe, it } from 'node:test';
 import { AttemptLimiter } from '../src/lib/attempts.ts';
 import { WORD_COUNT } from '../src/lib/passphrase.ts';
 import {
+  daysArgs,
   deleteArgs,
+  describeGrams,
   isEditableDay,
+  isReadableDay,
   sameName,
   logArgs,
   moveArgs,
@@ -187,6 +190,7 @@ describe('mcp tool declarations', () => {
         'search_foods',
         'log_food',
         'get_day',
+        'get_days',
         'move_entry',
         'set_portions',
         'find_duplicates',
@@ -219,6 +223,7 @@ describe('mcp tool declarations', () => {
     assert.deepEqual(required.log_food, ['grams', 'meal']);
     // Defaults to today, which is the whole point of the tool.
     assert.deepEqual(required.get_day, []);
+    assert.deepEqual(required.get_days, ['from']);
     // Both editing tools need to be told what to act on, and nothing else.
     assert.deepEqual(required.move_entry, ['entryId']);
     assert.deepEqual(required.delete_entry, ['entryId']);
@@ -303,6 +308,40 @@ describe('what an agent may edit', () => {
   it('crosses a year boundary correctly', () => {
     assert.ok(isEditableDay('2025-12-31', '2026-01-01'));
     assert.equal(isEditableDay('2025-12-30', '2026-01-01'), false);
+  });
+});
+
+describe('what an agent may read', () => {
+  const today = '2026-09-25';
+
+  it('stops at yesterday unless the owner has allowed more', () => {
+    assert.ok(isReadableDay('2026-09-24', false, today));
+    assert.equal(isReadableDay('2026-09-23', false, today), false);
+    assert.ok(isReadableDay('2026-09-23', true, today));
+    assert.ok(isReadableDay('2025-01-01', true, today));
+  });
+
+  it('never reaches the future', () => {
+    assert.equal(isReadableDay('2026-09-26', true, today), false);
+  });
+
+  it('needs a first day for a range, and takes today for the last', () => {
+    assert.ok(daysArgs.safeParse({ from: '2026-09-01' }).success);
+    assert.ok(!daysArgs.safeParse({ to: '2026-09-01' }).success);
+    assert.ok(!daysArgs.safeParse({ from: 'last week' }).success);
+  });
+});
+
+describe('estimated weights', () => {
+  it('is separate from estimated values', () => {
+    const r = logArgs.parse({ grams: 150, meal: 'lunch', gramsEstimated: true });
+    assert.equal(r.gramsEstimated, true);
+    assert.equal(r.estimated, undefined);
+  });
+
+  it('never reads as a measurement', () => {
+    assert.equal(describeGrams(150, true), '~150g (weight estimated)');
+    assert.equal(describeGrams(150, false), '150g');
   });
 });
 
