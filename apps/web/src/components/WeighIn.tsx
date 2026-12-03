@@ -57,10 +57,10 @@ export const SEGMENT =
 
 /**
  * The plate being put together. A weight with its food picked is settled, so
- * it shrinks to a pill, two to a line; one still waiting keeps a
- * row of its own. The active one is where the next food you pick goes; tap
- * any other to send it there instead, which also swaps out a food picked by
- * mistake.
+ * it shrinks to a pill, three to a line; one still waiting keeps a row of its
+ * own. Tap a pill to open it up again, as a row: pick another food for it, or
+ * remove it there. The active row is where the next food you pick goes; tap
+ * any other to send it there instead.
  *
  * A row without a food may show a guess, fainter and with a question mark.
  * Tap it and pick something else to overrule it.
@@ -109,47 +109,27 @@ export function WeighList({
     <div className="space-y-2">
       <div className="max-h-[35vh] space-y-2 overflow-y-auto">
         {picked.length > 0 && (
-          <ul aria-label="Picked, not added yet" className="grid grid-cols-2 gap-1.5">
-            {picked.map((s) => {
-              const active = nextId === s.id;
-              return (
-                <li
-                  key={s.id}
-                  className={`flex min-w-0 items-center rounded-full border text-[13px] last:odd:col-span-2 ${
-                    active ? 'border-accent bg-accent-soft' : 'border-line'
-                  }`}
+          <ul aria-label="Picked, not added yet" className="flex flex-wrap gap-1.5">
+            {picked.map((s) => (
+              <li key={s.id} className="min-w-0 grow basis-[30%]">
+                <button
+                  type="button"
+                  title={s.food?.name}
+                  onClick={() => {
+                    weighIn.reopen(s.id);
+                    onNext();
+                  }}
+                  className="border-line active:bg-surface flex min-h-9 w-full items-center gap-1.5 rounded-full border px-2.5 text-left text-[13px]"
                 >
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    title={s.food?.name}
-                    onClick={() => {
-                      weighIn.activate(s.id);
-                      onNext();
-                    }}
-                    className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 pl-3 text-left"
-                  >
-                    <span
-                      className={`nums shrink-0 font-medium ${
-                        active ? 'text-accent' : 'text-ink'
-                      }`}
-                    >
-                      {round(s.grams)} g
-                    </span>
-                    <span className="text-muted truncate">{s.food?.name}</span>
-                    <EstimatedMark show={s.food?.estimated ?? false} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${round(s.grams)} g of ${s.food?.name}`}
-                    onClick={() => weighIn.removeSlot(s.id)}
-                    className="text-muted grid size-9 shrink-0 place-items-center text-[15px] leading-none"
-                  >
-                    ×
-                  </button>
-                </li>
-              );
-            })}
+                  <span className="sr-only">Change </span>
+                  <span className="nums text-ink shrink-0 font-medium">
+                    {round(s.grams)} g
+                  </span>
+                  <span className="text-muted truncate">{s.food?.name}</span>
+                  <EstimatedMark show={s.food?.estimated ?? false} />
+                </button>
+              </li>
+            ))}
           </ul>
         )}
         {waiting.length > 0 && (

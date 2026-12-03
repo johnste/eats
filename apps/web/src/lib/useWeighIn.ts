@@ -128,7 +128,7 @@ export function useWeighIn(date: string) {
   return {
     text: state.text,
     slots: state.slots,
-    /** The row you tapped, which takes the next food whatever it holds. */
+    /** The row you tapped, which takes the next food whatever is guessed for it. */
     tapped: tappedOf(state),
 
     setText(text: string) {
@@ -144,6 +144,15 @@ export function useWeighIn(date: string) {
 
     activate(id: string) {
       apply({ ...ref.current, activeId: id, forced: true });
+    },
+
+    /** Take the food back off a weight, which the next pick then goes to. */
+    reopen(id: string) {
+      const s = ref.current;
+      const slots = s.slots.map((x) =>
+        x.id === id ? { id: x.id, grams: x.grams } : x,
+      );
+      apply({ ...s, slots, activeId: id, forced: true });
     },
 
     removeSlot(id: string) {
