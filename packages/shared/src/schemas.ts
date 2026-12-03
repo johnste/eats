@@ -255,6 +255,8 @@ export const logEntryResponse = macrosResponse.extend({
   grams: z.number(),
   gramsEstimated: z.boolean(),
   loggedOn: dateKey,
+  /** When it was put on the log, which says what was eaten together. */
+  createdAt: z.iso.datetime(),
   food: z.object({
     id: z.string(),
     name: z.string(),

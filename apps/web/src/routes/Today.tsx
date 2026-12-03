@@ -2,6 +2,7 @@ import {
   addDays,
   MEALS,
   round,
+  sittings,
   toDateKey,
   type LogEntryResponse,
   type Meal,
@@ -231,6 +232,21 @@ export function Today() {
                   fatG: entries.reduce((a, e) => a + e.fatG, 0),
                 };
 
+                // Snacks are spread over the day, so which were eaten together
+                // is worth seeing; the other meals are one sitting anyway.
+                const sitting = new Map<string, { joined: boolean; gap: boolean }>();
+                if (meal === 'snack') {
+                  const groups = sittings(entries);
+                  groups.forEach((group, g) =>
+                    group.forEach((e, i) =>
+                      sitting.set(e.id, {
+                        joined: group.length > 1,
+                        gap: g > 0 && i === 0,
+                      }),
+                    ),
+                  );
+                }
+
                 const folded = collapsed.includes(meal) && entries.length > 0;
 
                 const targeted = drag.state !== null && drag.state.over === meal;
@@ -308,7 +324,10 @@ export function Today() {
                     </div>
 
                     {entries.length > 0 && !folded && (
-                      <ul id={`${meal}-entries`} className="mt-1.5 space-y-0.5">
+                      <ul
+                        id={`${meal}-entries`}
+                        className={`mt-1.5 ${meal === 'snack' ? '' : 'space-y-0.5'}`}
+                      >
                         {entries.map((entry) => (
                           <li
                             key={entry.id}
@@ -321,7 +340,13 @@ export function Today() {
                                 remove.mutate(entry.id);
                               }
                             }}
-                            className={`group -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 ${
+                            className={`group relative -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 ${
+                              // A rule down the side of each group, unbroken
+                              // across the rows in it.
+                              sitting.get(entry.id)?.joined
+                                ? 'before:bg-faint/60 before:absolute before:inset-y-0 before:left-0 before:w-0.5'
+                                : ''
+                            } ${sitting.get(entry.id)?.gap ? 'mt-2.5' : ''} ${
                               drag.state?.entryId === entry.id ? 'opacity-40' : ''
                             } ${
                               leaving === entry.id
