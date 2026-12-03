@@ -105,6 +105,7 @@
   --animate-toast-in: toast-in 460ms var(--ease-spring) both;
   --animate-entry-in: entry-in 900ms var(--ease-out) backwards;
   --animate-row-out: row-out 220ms ease-in both;
+  --animate-drift: drift 4s ease-in-out infinite alternate;
   --animate-pop: pop 360ms var(--ease-spring);
   --animate-ray: ray 700ms var(--ease-out) both;
   --animate-bob: bob 900ms ease-in-out infinite;
@@ -153,6 +154,17 @@
       opacity: 1;
       transform: none;
       background: var(--color-accent-soft);
+    }
+  }
+  /* A name too long for its pill: there, a pause, and back. */
+  @keyframes drift {
+    0%,
+    15% {
+      transform: none;
+    }
+    85%,
+    100% {
+      transform: translateX(var(--drift));
     }
   }
   @keyframes row-out {

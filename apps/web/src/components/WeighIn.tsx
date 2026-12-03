@@ -1,6 +1,7 @@
 import { round, type FoodResponse } from '@eats/shared';
 import { useRef, type Ref } from 'react';
 import type { Slot, WeighIn } from '../lib/useWeighIn.ts';
+import { Marquee } from './Marquee.tsx';
 import { Button, EstimatedMark } from './ui.tsx';
 
 /**
@@ -125,7 +126,7 @@ export function WeighList({
                   <span className="nums text-ink shrink-0 font-medium">
                     {round(s.grams)} g
                   </span>
-                  <span className="text-muted truncate">{s.food?.name}</span>
+                  <Marquee className="text-muted">{s.food?.name ?? ''}</Marquee>
                   <EstimatedMark show={s.food?.estimated ?? false} />
                 </button>
               </li>
