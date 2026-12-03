@@ -152,6 +152,10 @@
 }
 
 html {
+  /* Room for the scrollbar whether or not there is one, so the column does
+     not shift sideways between a short screen and a long one, or when a
+     sheet stops the page scrolling. No effect on phones' overlay bars. */
+  scrollbar-gutter: stable;
   background-color: var(--color-surface);
   color: var(--color-ink);
   -webkit-text-size-adjust: 100%;
