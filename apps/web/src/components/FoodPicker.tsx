@@ -37,19 +37,23 @@ export function FoodPicker({
   date,
   meal,
   autoFocusToken,
+  scanning,
+  onScanClose,
   onDone,
 }: {
   date: string;
   meal: Meal;
   /** Changing this refocuses the search field; undefined never focuses. */
   autoFocusToken?: string | number;
+  /** The barcode scanner is open; the page has the button for it. */
+  scanning: boolean;
+  onScanClose: () => void;
   onDone: () => void;
 }) {
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
   const weightsRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  const [scanning, setScanning] = useState(false);
   const [picked, setPicked] = useState<FoodResponse | null>(null);
   const weighIn = useWeighIn(date);
 
@@ -245,8 +249,6 @@ export function FoodPicker({
             className={`${SEGMENT} min-w-0 flex-1 rounded-r-full pr-4 pl-3`}
           />
         </div>
-        {/* Left of the scanner, so that when it goes after adding, a second
-            tap lands in the search field and not on the camera. */}
         {weighIn.slots.length > 0 && (
           <AddPlate
             weighIn={weighIn}
@@ -257,26 +259,6 @@ export function FoodPicker({
             onConfirm={confirm}
           />
         )}
-        <Button
-          variant="ghost"
-          onClick={() => setScanning(true)}
-          aria-label="Scan a barcode"
-          className="grid w-11 shrink-0 place-items-center px-0!"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden
-          >
-            <path
-              d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M15 8v8"
-              strokeLinecap="round"
-            />
-          </svg>
-        </Button>
       </div>
     </div>
   );
@@ -341,9 +323,9 @@ export function FoodPicker({
 
       {scanning && (
         <BarcodeScanner
-          onClose={() => setScanning(false)}
+          onClose={onScanClose}
           onFound={(code) => {
-            setScanning(false);
+            onScanClose();
             resolve.mutate(code);
           }}
         />

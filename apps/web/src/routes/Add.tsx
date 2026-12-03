@@ -1,4 +1,5 @@
 import { guessMeal, MEALS, type Meal } from '@eats/shared';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { FoodPicker } from '../components/FoodPicker.tsx';
 import { MealSwitch } from '../components/MealMenu.tsx';
@@ -21,6 +22,7 @@ export function Add() {
   const date = params.get('date') ?? today;
   const named = params.get('meal');
   const meal = MEALS.includes(named as Meal) ? (named as Meal) : guessMeal();
+  const [scanning, setScanning] = useState(false);
   const focusToken = params.get('focus');
 
   // In the URL rather than in state, so a reload or the back button keeps it.
@@ -42,24 +44,48 @@ export function Add() {
         className="bg-surface sticky z-10 -mx-4 -mt-4 mb-2 px-4 pt-2"
         style={{ top: 'env(safe-area-inset-top, 0px)' }}
       >
-        {/* The heading reads as a sentence; the meal menu sits beside it
+        <div className="flex items-start">
+          {/* The heading reads as a sentence; the meal menu sits beside it
             rather than inside it, so a screen reader announces the heading
             as "Add to lunch, Today" and not as a list of every meal. */}
-        <div className="text-ink flex flex-wrap items-baseline gap-x-1.5 text-lg font-medium">
-          <h1>
-            Add to
-            <span className="sr-only">
-              {' '}
-              {meal}, {day}
+          <div className="text-ink flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-lg font-medium">
+            <h1>
+              Add to
+              <span className="sr-only">
+                {' '}
+                {meal}, {day}
+              </span>
+            </h1>
+            <MealSwitch meal={meal} onChange={setMeal} />
+            <span
+              aria-hidden
+              className={date === today ? 'text-muted font-normal' : 'text-accent'}
+            >
+              · {day}
             </span>
-          </h1>
-          <MealSwitch meal={meal} onChange={setMeal} />
-          <span
-            aria-hidden
-            className={date === today ? 'text-muted font-normal' : 'text-accent'}
+          </div>
+          {/* Up here and faint: scanning is for the odd new packet, and the bar
+              under your thumb is for what you do at every meal. */}
+          <button
+            type="button"
+            onClick={() => setScanning(true)}
+            aria-label="Scan a barcode"
+            className="text-faint active:text-accent -mr-3 grid size-11 shrink-0 place-items-center"
           >
-            · {day}
-          </span>
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden
+            >
+              <path
+                d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M15 8v8"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -67,6 +93,8 @@ export function Add() {
         date={date}
         meal={meal}
         autoFocusToken={focusToken ?? undefined}
+        scanning={scanning}
+        onScanClose={() => setScanning(false)}
         onDone={() => navigate(date === today ? '/' : `/day/${date}`)}
       />
     </>
