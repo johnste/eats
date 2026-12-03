@@ -587,8 +587,8 @@ function MergeSheet({
   const q = query.trim();
   const pickedIds = new Set(picked.map((f) => f.id));
   const search = useQuery({
-    queryKey: keys.search(q),
-    queryFn: () => api.searchFoods(q),
+    queryKey: keys.search(q, 'local'),
+    queryFn: () => api.searchFoods(q, 'local'),
     enabled: q.length >= 2,
   });
   const words = searchWords(q);

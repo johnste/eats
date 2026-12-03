@@ -213,6 +213,8 @@ export const foodSearchQuery = z.object({
   // Trimmed before the length check, so a lone space is not a search.
   q: z.string().trim().min(1).max(100),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  /** Only what is held here, or only Open Food Facts, which can be slow. */
+  part: z.enum(['all', 'local', 'off']).default('all'),
 });
 
 /* ----------------------------------------------------------------- log --- */

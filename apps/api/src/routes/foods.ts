@@ -73,14 +73,15 @@ export const foodRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
     { schema: { querystring: foodSearchQuery, response: { 200: foodSearchResponse } } },
     async (req) => {
       const user = await requireUser(req);
-      const { q, limit } = req.query;
+      const { q, limit, part } = req.query;
 
       const sources = await foodSources(db, user.id);
       const localRows = await searchLocal(db, user.id, q, limit, sources);
-      const local = await forPicking(db, user.id, localRows);
+      const local = part === 'off' ? [] : await forPicking(db, user.id, localRows);
+      if (part === 'local') return { local, off: [], offUnavailable: false };
 
       // Don't offer a remote result we already hold locally.
-      const seen = new Set(local.map((f) => f.barcode).filter(Boolean));
+      const seen = new Set(localRows.map((f) => f.barcode).filter(Boolean));
       // Nor one this user has put away: it would be back by the other door.
       const put = await db
         .select({ barcode: foods.barcode })

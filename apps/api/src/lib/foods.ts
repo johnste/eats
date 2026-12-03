@@ -150,11 +150,13 @@ export async function myFoods(db: Database, userId: string) {
       ),
     )
     .orderBy(sql`lower(${foods.name})`);
-  const withS = await withServings(
+  // Usual amounts too: these are what the Add screen searches as you type.
+  const picking = await forPicking(
     db,
+    userId,
     rows.map((r) => r.food),
   );
-  return withS.map((f, i) => ({
+  return picking.map((f, i) => ({
     ...f,
     entries: rows[i]!.entries,
     lastLoggedOn: rows[i]!.lastLoggedOn,

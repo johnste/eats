@@ -17,3 +17,60 @@ export function searchWords(query: string): string[] {
   }
   return words.slice(0, MAX_WORDS);
 }
+
+interface Searchable {
+  name: string;
+  brand: string | null;
+  source: 'off' | 'custom' | 'slv';
+  kcal100g: number;
+  protein100g: number;
+  carbs100g: number;
+  fat100g: number;
+  entries: number;
+  hidden: boolean;
+}
+
+/**
+ * The server's food search (searchLocal) over foods already on the device, so
+ * results are there as you type. Same matching, same order; the two must
+ * agree, or rows would move when the server's answer came in.
+ */
+export function matchFoods<T extends Searchable>(
+  foods: readonly T[],
+  query: string,
+  sources: { useOff: boolean; useSlv: boolean },
+  limit = 20,
+): T[] {
+  const words = searchWords(query).map((w) => w.toLowerCase());
+  if (words.length === 0) return [];
+  const start = words.join(' ');
+  const shelf = { custom: 0, slv: 1, off: 2 };
+  return foods
+    .filter((f) => {
+      if (f.hidden) return false;
+      if (f.source === 'custom') return true;
+      if (f.source === 'slv' && !sources.useSlv) return false;
+      // Switched off, only what you have used; the server adds what you have
+      // merely scanned.
+      if (f.source === 'off' && !sources.useOff && f.entries === 0) return false;
+      // An empty shared record is not worth offering.
+      return f.kcal100g > 0 || f.protein100g > 0 || f.carbs100g > 0 || f.fat100g > 0;
+    })
+    .flatMap((food) => {
+      const hay = ` ${food.name} ${food.brand ?? ''}`.toLowerCase();
+      if (!words.every((w) => hay.includes(w))) return [];
+      const starts = words.filter((w) => hay.includes(` ${w}`)).length;
+      const first = food.name.toLowerCase().startsWith(start) ? 0 : 1;
+      return [{ food, starts, first }];
+    })
+    .sort(
+      (a, b) =>
+        shelf[a.food.source] - shelf[b.food.source] ||
+        b.starts - a.starts ||
+        a.first - b.first ||
+        a.food.name.length - b.food.name.length ||
+        a.food.name.localeCompare(b.food.name),
+    )
+    .slice(0, limit)
+    .map((x) => x.food);
+}

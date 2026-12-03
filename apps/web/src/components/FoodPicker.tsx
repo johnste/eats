@@ -1,14 +1,16 @@
 import {
   guessFoods,
+  matchFoods,
   parseWeight,
   rankSuggestions,
   round,
   usualAmount,
   type FoodResponse,
+  type FoodSearchResponse,
   type Meal,
 } from '@eats/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BarcodeScanner } from './BarcodeScanner.tsx';
 import { BottomBar, BottomBarSpacer } from './BottomBar.tsx';
@@ -153,19 +155,49 @@ export function FoodPicker({
     searchRef.current?.focus();
   }, [autoFocusToken]);
 
+  // Your foods are searched on the device, as you type, and the server adds
+  // the rest of Livsmedelsverket. With Open Food Facts on, nothing is shown
+  // until it has answered too, so the list arrives once and whole; with it
+  // off, there is nothing to wait for.
+  //
   // Trimmed, so "Lin " is the same search as "Lin" and not a second one.
-  const debounced = useDebounced(query, 300).trim();
-  const search = useQuery({
-    queryKey: keys.search(debounced),
-    queryFn: () => api.searchFoods(debounced),
-    enabled: debounced.length >= 2,
+  const typed = query.trim();
+  const debounced = useDebounced(query, 200).trim();
+  // Not while the field has moved on: these are answers to what is in it.
+  const asking = typed.length >= 2 && debounced === typed;
+  const mine = useQuery({ queryKey: keys.myFoods, queryFn: api.myFoods });
+  const profile = useProfile();
+  // On until known to be off.
+  const useOff = profile.data?.useOff ?? true;
+  const held = useQuery({
+    queryKey: keys.search(typed, 'local'),
+    queryFn: () => api.searchFoods(typed, 'local'),
+    enabled: asking,
   });
+  const remote = useQuery({
+    queryKey: keys.search(typed, 'off'),
+    queryFn: () => api.searchFoods(typed, 'off'),
+    enabled: asking && useOff,
+  });
+  // Nothing from the device until the source switches are known, or a food
+  // from a source switched off could flash up.
+  const instant = useMemo(
+    () => (mine.data && profile.data ? matchFoods(mine.data, typed, profile.data) : []),
+    [mine.data, profile.data, typed],
+  );
+  // The server's extras go underneath, so a row never moves from under a
+  // finger already on its way to it.
+  const instantIds = new Set(instant.map((f) => f.id));
+  const found: FoodResponse[] = [
+    ...instant,
+    ...(held.data?.local ?? []).filter((f) => !instantIds.has(f.id)),
+  ];
 
   // A new search, or back to suggestions, starts at the top: the list under
   // you has changed, and its best match is the first row.
   useEffect(() => {
     window.scrollTo({ top: 0 });
-  }, [debounced]);
+  }, [typed]);
 
   // Resolving an Open Food Facts candidate is a second request: the search
   // index has names and barcodes but no nutrition data.
@@ -264,13 +296,15 @@ export function FoodPicker({
     </div>
   );
 
-  // Both, not just the debounced copy: when a pick clears the search, the
-  // list should go back to recents at once rather than 300 ms later.
-  const searching = query.trim().length >= 2 && debounced.length >= 2;
+  const searching = typed.length >= 2;
 
   const results = searching ? (
     <SearchResults
-      state={search}
+      local={found}
+      localPending={held.isPending}
+      localFailed={held.isError}
+      waiting={useOff && (held.isPending || remote.isPending)}
+      off={remote}
       onPickLocal={choose}
       onPickOff={(barcode) => resolve.mutate(barcode)}
       onAddManually={manual}
@@ -349,12 +383,21 @@ export function FoodPicker({
 }
 
 function SearchResults({
-  state,
+  local,
+  localPending,
+  localFailed,
+  waiting,
+  off,
   onPickLocal,
   onPickOff,
   onAddManually,
 }: {
-  state: ReturnType<typeof useQuery<Awaited<ReturnType<typeof api.searchFoods>>>>;
+  local: FoodResponse[];
+  localPending: boolean;
+  localFailed: boolean;
+  /** Open Food Facts is on and has yet to answer. */
+  waiting: boolean;
+  off: UseQueryResult<FoodSearchResponse>;
   onPickLocal: (f: FoodResponse) => void;
   onPickOff: (barcode: string) => void;
   onAddManually: () => void;
@@ -363,12 +406,13 @@ function SearchResults({
   // need to explain itself.
   const profile = useProfile();
 
-  if (state.isPending) return <Spinner />;
-  if (state.isError) return <ErrorNote>Search failed. Try again.</ErrorNote>;
-  const data = state.data;
-  if (!data) return null;
+  if (waiting || (local.length === 0 && localPending)) return <Spinner />;
+  if (local.length === 0 && localFailed)
+    return <ErrorNote>Search failed. Try again.</ErrorNote>;
+  const candidates = off.data?.off ?? [];
+  const offUnavailable = off.isError || off.data?.offUnavailable;
 
-  const nothing = data.local.length === 0 && data.off.length === 0;
+  const nothing = local.length === 0 && candidates.length === 0;
   if (nothing)
     return (
       <Empty title="No matches">
@@ -394,17 +438,17 @@ function SearchResults({
 
   return (
     <div className="space-y-5">
-      {data.local.length > 0 && (
+      {local.length > 0 && (
         <section>
           <h2 className="text-muted mb-2 text-[13px] font-medium">Your foods</h2>
-          <FoodList foods={data.local} onPick={onPickLocal} />
+          <FoodList foods={local} onPick={onPickLocal} />
         </section>
       )}
-      {data.off.length > 0 && (
+      {candidates.length > 0 && (
         <section>
           <h2 className="text-muted mb-2 text-[13px] font-medium">Open Food Facts</h2>
           <ul className="divide-line divide-y">
-            {data.off.map((c) => (
+            {candidates.map((c) => (
               <li key={c.barcode}>
                 <button
                   type="button"
@@ -418,7 +462,7 @@ function SearchResults({
           </ul>
         </section>
       )}
-      {data.offUnavailable && (
+      {offUnavailable && (
         <p className="text-faint text-xs">
           Open Food Facts didn't respond, so only your own foods are shown.
         </p>

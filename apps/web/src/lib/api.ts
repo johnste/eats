@@ -126,8 +126,8 @@ export const api = {
   ) => send<LogEntryResponse>('PATCH', `/log/${id}`, body),
   deleteEntry: (id: string) => send<{ ok: boolean }>('DELETE', `/log/${id}`),
 
-  searchFoods: (q: string) =>
-    get<FoodSearchResponse>(`/foods/search?q=${encodeURIComponent(q)}`),
+  searchFoods: (q: string, part: 'local' | 'off') =>
+    get<FoodSearchResponse>(`/foods/search?q=${encodeURIComponent(q)}&part=${part}`),
   recentFoods: (meal?: Meal) =>
     get<FoodResponse[]>(`/foods/recent${meal ? `?meal=${meal}` : ''}`),
   suggest: (meal: Meal, date: string, withIds: string[] = []) =>
