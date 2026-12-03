@@ -1,5 +1,5 @@
 import { round, type FoodResponse } from '@eats/shared';
-import { useRef, type Ref } from 'react';
+import { useRef, type ReactNode, type Ref } from 'react';
 import type { Slot, WeighIn } from '../lib/useWeighIn.ts';
 import { Marquee } from './Marquee.tsx';
 import { Button, EstimatedMark } from './ui.tsx';
@@ -57,8 +57,59 @@ export const SEGMENT =
   'text-ink placeholder:text-faint focus:bg-accent-soft/50 min-h-11 bg-transparent focus:outline-none';
 
 /**
- * The plate being put together: a pill for every weight, three to a line, in
- * the order they were weighed. One with its food picked is solid; tap it to
+ * One pill, as wide as what it says -- so as many share a line as fit -- but
+ * never claiming more than its share of one: a third, or for a guess, which
+ * is there to be read before it is accepted, not quite half. Pills then grow
+ * to fill the line.
+ *
+ * The cap has to be on the width a pill asks for and not on the width it may
+ * grow to, which no CSS length says. So an unseen copy of the text, capped,
+ * does the asking, and what you see takes whatever width that ends up with.
+ */
+function Pill({
+  grams,
+  food,
+  waiting = false,
+  className,
+  children,
+}: {
+  grams: number;
+  food: FoodResponse | undefined;
+  /** No food picked yet: the food, if any, is a guess, and there is a ×. */
+  waiting?: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className={`grid min-w-0 grow rounded-full border text-[13px] ${className}`}>
+      <span
+        aria-hidden
+        className={`invisible col-start-1 row-start-1 flex h-0 items-center gap-1.5 overflow-hidden pl-2.5 whitespace-nowrap ${
+          waiting ? 'max-w-[45cqw] pr-9' : 'max-w-[calc((100cqw-19px)/3)] pr-2.5'
+        }`}
+      >
+        {/* Nothing in here may shrink: it has to ask for its full width. */}
+        <span className="nums shrink-0 font-medium">{round(grams)} g</span>
+        {food && (
+          <>
+            <span className={`shrink-0 pr-1 ${waiting ? 'italic' : ''}`}>
+              {food.name}
+              {waiting && '?'}
+            </span>
+            <EstimatedMark show={food.estimated} />
+          </>
+        )}
+      </span>
+      <div className="col-start-1 row-start-1 flex w-0 min-w-full items-center">
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The plate being put together: a pill for every weight, in the
+ * order they were weighed. One with its food picked is solid; tap it to
  * open it up again and pick another. One still waiting is dashed, with a × to
  * remove it. The active pill is where the next food you pick goes; tap any
  * other waiting one to send it there instead.
@@ -84,12 +135,12 @@ export function WeighList({
   return (
     <ul
       aria-label="On the plate, not added yet"
-      className="flex max-h-[35vh] flex-wrap gap-1.5 overflow-y-auto"
+      className="@container flex max-h-[35vh] flex-wrap gap-1.5 overflow-y-auto"
     >
       {weighIn.slots.map((s) => {
         if (s.food)
           return (
-            <li key={s.id} className="min-w-0 grow basis-[30%]">
+            <Pill key={s.id} grams={s.grams} food={s.food} className="border-line">
               <button
                 type="button"
                 title={s.food.name}
@@ -97,7 +148,7 @@ export function WeighList({
                   weighIn.reopen(s.id);
                   onNext();
                 }}
-                className="border-line active:bg-surface flex min-h-9.5 w-full items-center gap-1.5 rounded-full border px-2.5 text-left text-[13px]"
+                className="active:bg-surface flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2.5 text-left"
               >
                 <span className="sr-only">Change </span>
                 <span className="nums text-ink shrink-0 font-medium">
@@ -106,19 +157,20 @@ export function WeighList({
                 <Marquee className="text-muted">{s.food.name}</Marquee>
                 <EstimatedMark show={s.food.estimated} />
               </button>
-            </li>
+            </Pill>
           );
 
         const active = nextId === s.id;
         const guess = guesses.get(s.id);
         return (
-          <li
+          <Pill
             key={s.id}
-            // A guess is there to be read before it is accepted, and shares
-            // its pill with the ×, so it gets more room than a settled name.
-            className={`flex min-w-0 grow items-center rounded-full border border-dashed text-[13px] ${
-              guess ? 'basis-[45%]' : 'basis-[30%]'
-            } ${active ? 'border-accent bg-accent-soft' : 'border-faint'}`}
+            grams={s.grams}
+            food={guess}
+            waiting
+            className={`border-dashed ${
+              active ? 'border-accent bg-accent-soft' : 'border-faint'
+            }`}
           >
             <button
               type="button"
@@ -157,7 +209,7 @@ export function WeighList({
             >
               ×
             </button>
-          </li>
+          </Pill>
         );
       })}
     </ul>
