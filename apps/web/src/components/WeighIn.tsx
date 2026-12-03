@@ -57,7 +57,7 @@ export const SEGMENT =
 
 /**
  * The plate being put together. A weight with its food picked is settled, so
- * it shrinks to a pill, as many to a line as fit; one still waiting keeps a
+ * it shrinks to a pill, two to a line; one still waiting keeps a
  * row of its own. The active one is where the next food you pick goes; tap
  * any other to send it there instead, which also swaps out a food picked by
  * mistake.
@@ -109,13 +109,13 @@ export function WeighList({
     <div className="space-y-2">
       <div className="max-h-[35vh] space-y-2 overflow-y-auto">
         {picked.length > 0 && (
-          <ul aria-label="Picked, not added yet" className="flex flex-wrap gap-1.5">
+          <ul aria-label="Picked, not added yet" className="grid grid-cols-2 gap-1.5">
             {picked.map((s) => {
               const active = nextId === s.id;
               return (
                 <li
                   key={s.id}
-                  className={`flex max-w-full min-w-0 items-center rounded-full border text-[13px] ${
+                  className={`flex min-w-0 items-center rounded-full border text-[13px] last:odd:col-span-2 ${
                     active ? 'border-accent bg-accent-soft' : 'border-line'
                   }`}
                 >
@@ -127,7 +127,7 @@ export function WeighList({
                       weighIn.activate(s.id);
                       onNext();
                     }}
-                    className="flex min-h-9 min-w-0 items-center gap-1.5 pl-3"
+                    className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 pl-3 text-left"
                   >
                     <span
                       className={`nums shrink-0 font-medium ${
@@ -136,7 +136,7 @@ export function WeighList({
                     >
                       {round(s.grams)} g
                     </span>
-                    <span className="text-muted max-w-24 truncate">{s.food?.name}</span>
+                    <span className="text-muted truncate">{s.food?.name}</span>
                     <EstimatedMark show={s.food?.estimated ?? false} />
                   </button>
                   <button
