@@ -44,7 +44,7 @@ export function Add() {
         className="bg-surface sticky z-10 -mx-4 -mt-4 mb-2 px-4 pt-2"
         style={{ top: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="flex items-start">
+        <div className="flex items-baseline text-lg">
           {/* The heading reads as a sentence; the meal menu sits beside it
             rather than inside it, so a screen reader announces the heading
             as "Add to lunch, Today" and not as a list of every meal. */}
@@ -65,16 +65,20 @@ export function Add() {
             </span>
           </div>
           {/* Up here and faint: scanning is for the odd new packet, and the bar
-              under your thumb is for what you do at every meal. */}
+              under your thumb is for what you do at every meal.
+              The empty character gives it a line of text to share the
+              heading's baseline with, and the pixel centres it on the small
+              letters. */}
           <button
             type="button"
             onClick={() => setScanning(true)}
             aria-label="Scan a barcode"
-            className="text-faint active:text-accent -mr-3 grid size-11 shrink-0 place-items-center"
+            className="text-faint active:text-accent -mr-3 inline-flex size-11 shrink-0 items-center justify-center"
           >
+            <span aria-hidden>&#8203;</span>
             <svg
               viewBox="0 0 24 24"
-              className="size-5"
+              className="relative top-px size-5"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.8"
