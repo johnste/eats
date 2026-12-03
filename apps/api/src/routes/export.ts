@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { type AppDeps, requireUser } from '../app.ts';
@@ -93,7 +93,7 @@ export const exportRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           createdAt: foods.createdAt,
         })
         .from(foods)
-        .where(eq(foods.createdBy, user.id))
+        .where(and(eq(foods.createdBy, user.id), eq(foods.oneOff, false)))
         .orderBy(asc(foods.name)),
     ]);
 

@@ -26,6 +26,7 @@ import {
   daySummaries,
   entriesForRange,
   goalOn,
+  deleteEntry,
   snapshotFor,
   totalsOf,
 } from '../lib/log.ts';
@@ -137,6 +138,32 @@ export const logArgs = z.object({
   portions: z.array(servingInput).max(10).optional(),
 });
 
+export const dishArgs = z.object({
+  name: z.string().trim().min(1).max(200),
+  meal: z.enum(MEALS),
+  date: dayArg,
+  /** The whole amount eaten, and the macros of all of it. */
+  grams: z.number().positive().max(5000),
+  kcal: z.number().min(0).max(20000),
+  proteinG: z.number().min(0).max(2000),
+  carbsG: z.number().min(0).max(2000),
+  fatG: z.number().min(0).max(2000),
+  /** Guesses unless said otherwise: that is what a dish nearly always is. */
+  estimated: z.boolean().default(true),
+  gramsEstimated: z.boolean().default(true),
+});
+
+/** Why a dish can't be what was described, or null. */
+export function refuseDish(a: z.infer<typeof dishArgs>): string | null {
+  if (a.proteinG + a.carbsG + a.fatG > a.grams * 1.05 || a.kcal > a.grams * 9.05)
+    return (
+      `${a.grams} g of food cannot hold that much. grams is the weight of the ` +
+      'whole dish, and kcal, proteinG, carbsG and fatG are for all of it, not ' +
+      'per 100 g. Nothing was logged.'
+    );
+  return null;
+}
+
 export const portionArgs = z.object({
   foodId: z.uuid(),
   portions: z.array(servingInput).min(1).max(10),
@@ -215,17 +242,17 @@ export const TOOLS = [
       'describe a food not in the database by giving name plus all four per-100g ' +
       'values (kcal100g, protein100g, carbs100g, fat100g) — a new food is then ' +
       'created and logged. Amount is always in grams; when you judged it ' +
-      'yourself, from a photo or from words like "a big restaurant burger", ' +
+      'yourself, from a photo or from words like "a big handful", ' +
       'set gramsEstimated: true. That is about the weight, and estimated is about the per-100g values: set either, both ' +
       'or neither. Only give macros you are ' +
       'confident about; ask the user rather than guessing at a packet you cannot see. ' +
-      'For something with no label -- home cooking, a dish out -- a reasoned ' +
-      'estimate is fine: set estimated: true, and keep the name plain (no ' +
-      '"(estimated)" in it; the app marks estimates itself). ' +
-      'Always log the real weight: for a burger you judge to be 443 g, pass ' +
-      'grams: 443 and values for 100 g of it (whole-burger values / 443 x ' +
-      '100). Never store a whole dish as 100 g, and never put a weight in ' +
-      'the name. ' +
+      'A dish -- home cooking, a meal out, a photo of a plate -- goes to ' +
+      'log_dish instead, which saves no food. For a product or ingredient ' +
+      'with no label to read, a reasoned estimate is fine: set estimated: ' +
+      'true, and keep the name plain (no "(estimated)" in it; the app marks ' +
+      'estimates itself). ' +
+      'Always log the real weight with true per-100g values: never a whole ' +
+      'portion as 100 g, and never a weight in the name. ' +
       'A new food is something to log again, so name the food, never the ' +
       'occasion: no counts, refills, add-ons or mixes in the name. Three ' +
       'pieces of Tutti Frutti is "Tutti Frutti" at their weight; a refill of ' +
@@ -277,7 +304,7 @@ export const TOOLS = [
           type: 'boolean',
           description:
             'True if the weight is a guess -- judged from a photo, or from a ' +
-            'description like "a bowl of" or "a big burger". False or left out when the user ' +
+            'description like "a bowl of" or "a handful". False or left out when the user ' +
             'gave grams, or a counted portion of known weight.',
         },
         portions: {
@@ -290,6 +317,62 @@ export const TOOLS = [
         },
       },
       required: ['grams', 'meal'],
+    },
+  },
+  {
+    name: 'log_dish',
+    title: 'Log a one-off dish',
+    description:
+      'Log a dish once without saving it as a food: a restaurant meal, home ' +
+      'cooking, anything from a photo or a description that is not a product. ' +
+      'It shows on the day with its name and macros, and never appears in ' +
+      'search, suggestions or the list of foods. Give the weight and macros of ' +
+      'the WHOLE amount eaten, not per 100g. No search is needed first. One ' +
+      'call for the whole dish; do not split it into ingredients unless the ' +
+      'user asks. Use log_food instead for a packaged product, a plain ' +
+      'ingredient, or a food the user has saved and names.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          description:
+            'What the dish is, short and plain, e.g. "Cheeseburger with fries". ' +
+            'No weight, and no "(estimated)".',
+        },
+        meal: {
+          type: 'string',
+          enum: [...MEALS],
+          description:
+            'Which meal. Unless the user says, by local time: breakfast until ' +
+            '10:00, lunch 12:00-13:30, dinner 17:30-18:30, otherwise snack.',
+        },
+        grams: {
+          type: 'number',
+          description: 'Weight of everything eaten, in grams; your best estimate.',
+        },
+        kcal: { type: 'number', description: 'Calories in all of it' },
+        proteinG: { type: 'number', description: 'Grams of protein in all of it' },
+        carbsG: { type: 'number', description: 'Grams of carbohydrate in all of it' },
+        fatG: { type: 'number', description: 'Grams of fat in all of it' },
+        date: {
+          type: 'string',
+          description: 'YYYY-MM-DD, today or yesterday. Defaults to today.',
+        },
+        estimated: {
+          type: 'boolean',
+          description:
+            'Whether the macros are a guess. Defaults to true; false when they ' +
+            'were stated, as on a menu.',
+        },
+        gramsEstimated: {
+          type: 'boolean',
+          description:
+            'Whether the weight is a guess. Defaults to true; false when the ' +
+            'user weighed it.',
+        },
+      },
+      required: ['name', 'meal', 'grams', 'kcal', 'proteinG', 'carbsG', 'fatG'],
     },
   },
   {
@@ -496,8 +579,8 @@ export function refusePerPortion(a: {
 }): string | null {
   const fix =
     'Pass the real weight eaten as grams, the values for 100 g of it ' +
-    '(whole-dish value / weight x 100), and a plain name. For a whole 443 g ' +
-    'burger: name "Burger", grams 443. Nothing was logged.';
+    '(whole-dish value / weight x 100), and a plain name. For a one-off dish, ' +
+    'use log_dish, which takes the values of the whole. Nothing was logged.';
   if (statedGrams(a.name) !== null)
     return `A food's name must not contain a weight ("${a.name}"). ${fix}`;
   // A little over 100 is rounding; more is a whole portion's values.
@@ -553,6 +636,49 @@ async function callTool(
               : ''),
         )
         .join('\n'),
+    );
+  }
+
+  if (name === 'log_dish') {
+    const parsed = dishArgs.safeParse(args ?? {});
+    if (!parsed.success)
+      return text(`Invalid arguments: ${parsed.error.message}`, true);
+    const a = parsed.data;
+    const refusal = refuseDish(a);
+    if (refusal) return text(refusal, true);
+    const loggedOn = a.date ?? toDateKey();
+    if (!isEditableDay(loggedOn)) return text(refuseDay(loggedOn), true);
+
+    const plain = stripEstimateMarker(a.name).name || a.name;
+    const per100 = 100 / a.grams;
+    // Values per 100g are kept so that correcting the weight later can rescale
+    // the entry, which is what an entry's food is for.
+    const macros = await db.transaction(async (tx) => {
+      const dish = await insertCustomFood(tx, owner.id, {
+        name: plain,
+        kcal100g: a.kcal * per100,
+        protein100g: a.proteinG * per100,
+        carbs100g: a.carbsG * per100,
+        fat100g: a.fatG * per100,
+        estimated: a.estimated,
+        oneOff: true,
+      });
+      const snapshot = snapshotFor(dish, a.grams);
+      await tx.insert(logEntries).values({
+        userId: owner.id,
+        foodId: dish.id,
+        loggedOn,
+        meal: a.meal as Meal,
+        grams: a.grams,
+        gramsEstimated: a.gramsEstimated,
+        ...snapshot,
+      });
+      return snapshot;
+    });
+    return text(
+      `Logged ${describeGrams(a.grams, a.gramsEstimated)} of ${plain} to ${a.meal} on ` +
+        `${loggedOn}, as a one-off: ${macros.kcal} kcal, ${macros.proteinG}g ` +
+        `protein, ${macros.carbsG}g carbs, ${macros.fatG}g fat. Not saved as a food.`,
     );
   }
 
@@ -866,7 +992,7 @@ async function callTool(
     }
 
     if (name === 'delete_entry') {
-      await db.delete(logEntries).where(eq(logEntries.id, a.entryId));
+      await deleteEntry(db, owner.id, a.entryId);
       return text(
         `Removed ${row.entry.grams}g of ${row.food.name} from ` +
           `${row.entry.meal} on ${row.entry.loggedOn}.`,
@@ -1018,7 +1144,14 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
               serverInfo: { name: 'eats', title: 'Eats', version: '1.0.0' },
               instructions:
                 `Food and macro tracking for ${owner.displayName}. Amounts ` +
-                'are always grams and nutrition is always per 100g.\n\n' +
+                'are always grams.\n\n' +
+                'First decide what it is. A dish -- a photo of a plate, a ' +
+                'restaurant meal, home cooking -- is logged once with log_dish ' +
+                'and not saved: give its name, weight and the macros of the ' +
+                'whole. A packaged product, a plain ingredient, or a food the ' +
+                'user has saved and names goes through log_food, with values ' +
+                'per 100g. If in doubt whether they would log the very same ' +
+                'thing again, use log_dish.\n\n' +
                 'Call search_foods before log_food, every time. Logging by ' +
                 'name creates a new food, so inventing macros for something ' +
                 'already in the database leaves two copies of it carrying ' +
@@ -1032,10 +1165,8 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
                 "When the user doesn't name the meal, go by when they ate, in " +
                 'their local time: breakfast until 10:00, lunch 12:00-13:30, ' +
                 'dinner 17:30-18:30, and any other time is snack.\n\n' +
-                'grams is always the real weight eaten, guessed or not. A ' +
-                'burger you put at 443 g is logged as 443 g of "Burger" with ' +
-                'true per-100g values -- never as 100 g of "443 g burger", ' +
-                'where 100 g stands for the whole thing.\n\n' +
+                'grams is always the real weight eaten, guessed or not: never ' +
+                '100 g standing for one whole portion.\n\n' +
                 'When a food has a natural portion -- a slice, a bar, a ' +
                 'glass -- give it with portions when creating the food, or ' +
                 'set_portions later; the app offers portions as shortcuts.\n\n' +
@@ -1043,7 +1174,7 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
                 'gramsEstimated: you judged the weight, from a photo or a ' +
                 'description. estimated: you judged the per-100g values of a ' +
                 'new food. A photo of a known food is usually only the first; ' +
-                '"a big restaurant burger" with no match is usually both.\n\n' +
+                'a dish is usually both, so log_dish assumes both.\n\n' +
                 'Only today and yesterday can be changed. Earlier days can be ' +
                 'read with get_day and get_days when the user asks about ' +
                 'them, if they have allowed it in Settings.',

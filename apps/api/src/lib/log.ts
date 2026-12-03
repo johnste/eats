@@ -3,6 +3,33 @@ import { and, asc, between, desc, eq, lte, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { foods, goals, logEntries } from '../db/schema.ts';
 
+/**
+ * Take an entry off the log, and with it a one-off dish that nothing else
+ * points at any more. False when there is no such entry of this user's.
+ */
+export async function deleteEntry(
+  db: Database,
+  userId: string,
+  entryId: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [gone] = await tx
+      .delete(logEntries)
+      .where(and(eq(logEntries.id, entryId), eq(logEntries.userId, userId)))
+      .returning({ foodId: logEntries.foodId });
+    if (!gone) return false;
+    await tx.delete(foods).where(
+      and(
+        eq(foods.id, gone.foodId),
+        eq(foods.oneOff, true),
+        // Table names spelled out: Drizzle leaves hand-written ones unqualified.
+        sql`not exists (select 1 from log_entries le where le.food_id = foods.id)`,
+      ),
+    );
+    return true;
+  });
+}
+
 type FoodRow = typeof foods.$inferSelect;
 
 export const per100gOf = (food: FoodRow): Macros => ({

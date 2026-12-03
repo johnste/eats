@@ -6,12 +6,14 @@ import {
   daysArgs,
   deleteArgs,
   describeGrams,
+  dishArgs,
   isEditableDay,
   isReadableDay,
   sameName,
   logArgs,
   moveArgs,
   portionArgs,
+  refuseDish,
   refusePerPortion,
   searchArgs,
   TOOLS,
@@ -190,6 +192,7 @@ describe('mcp tool declarations', () => {
       [
         'search_foods',
         'log_food',
+        'log_dish',
         'get_day',
         'get_days',
         'move_entry',
@@ -449,5 +452,37 @@ describe('a whole dish passed off as 100 g', () => {
   it('refuses a portion that contradicts its label', () => {
     const portions = [{ label: '443 g burger', grams: 100 }];
     assert.match(refusePerPortion({ ...burger, portions }) ?? '', /Portion/);
+  });
+});
+
+describe('a one-off dish', () => {
+  const burger = {
+    name: 'Cheeseburger with fries',
+    meal: 'dinner',
+    grams: 443,
+    kcal: 1108,
+    proteinG: 58,
+    carbsG: 80,
+    fatG: 62,
+  };
+  it('counts as a guess unless told otherwise', () => {
+    const a = dishArgs.parse(burger);
+    assert.equal(a.estimated, true);
+    assert.equal(a.gramsEstimated, true);
+    assert.equal(refuseDish(a), null);
+  });
+  it('refuses more than the weight can hold', () => {
+    assert.match(
+      refuseDish(dishArgs.parse({ ...burger, grams: 100 })) ?? '',
+      /whole dish/,
+    );
+    assert.match(
+      refuseDish(dishArgs.parse({ ...burger, grams: 210, kcal: 2500 })) ?? '',
+      /whole dish/,
+    );
+  });
+  it('needs every macro', () => {
+    const { fatG: _, ...rest } = burger;
+    assert.equal(dishArgs.safeParse(rest).success, false);
   });
 });

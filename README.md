@@ -84,6 +84,7 @@ answers 405; nothing here is server-initiated.
 |---|---|
 | `search_foods` | Find a food already known to the app |
 | `log_food` | By `foodId`, or name plus per-100g macros for something new |
+| `log_dish` | A dish eaten once: name, weight and macros of the whole; never saved as a food |
 | `get_day` | Totals, goal and every entry with its id |
 | `move_entry` | Change an entry's meal, day or amount |
 | `delete_entry` | Remove an entry |

@@ -106,9 +106,9 @@ export const hiddenBy = (userId: string) =>
     where fh.food_id = foods.id and fh.user_id = ${userId}
   )`;
 
-/** Not put away, whether it is the user's own or shared. */
+/** Kept, and not put away, whether it is the user's own or shared. */
 export const visibleTo = (userId: string) =>
-  and(isNull(foods.hiddenAt), sql`not ${hiddenBy(userId)}`);
+  and(eq(foods.oneOff, false), isNull(foods.hiddenAt), sql`not ${hiddenBy(userId)}`);
 
 /**
  * Every food this user can tidy, with how often it is on their log and when
@@ -137,7 +137,11 @@ export async function myFoods(db: Database, userId: string) {
     .from(foods)
     .where(
       or(
-        and(eq(foods.source, 'custom'), eq(foods.createdBy, userId)),
+        and(
+          eq(foods.source, 'custom'),
+          eq(foods.createdBy, userId),
+          eq(foods.oneOff, false),
+        ),
         eq(foods.source, 'off'),
         and(
           eq(foods.source, 'slv'),
@@ -280,6 +284,8 @@ export async function suggestionStats(
         eq(logEntries.userId, userId),
         eq(logEntries.loggedOn, date),
         eq(logEntries.meal, meal),
+        // A one-off has no history for anything to go with.
+        eq(foods.oneOff, false),
       ),
     );
   const extra = picked.filter((id) => !logged.some((c) => c.id === id));
@@ -510,6 +516,9 @@ export async function searchLocal(
     .from(foods)
     .where(
       and(
+        // Even with hidden foods included: a dish logged once is not a food that
+        // already exists.
+        eq(foods.oneOff, false),
         ...words.map((w) => ilike(haystack, `%${like(w)}%`)),
         ...(includeHidden ? [] : [visibleTo(userId)]),
         // Your own foods always, plus whichever shared sources are switched
@@ -699,6 +708,7 @@ export async function insertCustomFood(
     fat100g: number;
     servings?: { label: string; grams: number }[] | undefined;
     estimated?: boolean | undefined;
+    oneOff?: boolean | undefined;
   },
 ): Promise<FoodRow> {
   const [row] = await tx
@@ -713,6 +723,7 @@ export async function insertCustomFood(
       carbs100g: input.carbs100g,
       fat100g: input.fat100g,
       estimated: input.estimated ?? false,
+      oneOff: input.oneOff ?? false,
       createdBy: userId,
     })
     .returning();

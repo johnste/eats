@@ -135,6 +135,12 @@ export const foods = pgTable(
      * name, so a guess is never mistaken for a measurement.
      */
     estimated: boolean('estimated').notNull().default(false),
+    /**
+     * Not a food to keep: one dish, on one log entry, that has to hang its
+     * name and values on something. Never listed, searched or suggested, and
+     * it goes when the last entry pointing at it does.
+     */
+    oneOff: boolean('one_off').notNull().default(false),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     /** When this was last pulled from Open Food Facts; null for custom foods. */
     offFetchedAt: timestamp('off_fetched_at', { withTimezone: true }),

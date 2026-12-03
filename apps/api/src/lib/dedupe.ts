@@ -136,6 +136,8 @@ export async function mergeFoods(
   if (!source) return 'source-missing';
   if (!target) return 'target-missing';
   // Someone else's own food is not a thing to log against.
+  // Nor is a one-off, which is not kept.
+  if (target.oneOff) return 'target-missing';
   if (target.source === 'custom' && target.createdBy !== userId)
     return 'target-missing';
   if (source.source !== 'custom' && allowShared) {

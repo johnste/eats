@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { type AppDeps, requireUser } from '../app.ts';
 import { foods, logEntries } from '../db/schema.ts';
 import {
+  deleteEntry,
   daySummaries,
   entriesForRange,
   goalOn,
@@ -293,11 +294,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
     },
     async (req, reply) => {
       const user = await requireUser(req);
-      const deleted = await db
-        .delete(logEntries)
-        .where(and(eq(logEntries.id, req.params.id), eq(logEntries.userId, user.id)))
-        .returning({ id: logEntries.id });
-      if (deleted.length === 0) {
+      if (!(await deleteEntry(db, user.id, req.params.id))) {
         return reply.status(404).send({ error: 'No such entry.' });
       }
       return { ok: true };
