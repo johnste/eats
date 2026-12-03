@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router';
 import { BarcodeScanner } from './BarcodeScanner.tsx';
 import { BottomBar, BottomBarSpacer } from './BottomBar.tsx';
 import { Sheet } from './Sheet.tsx';
+import { FoodName, ROW } from './FoodRow.tsx';
 import { Button, Empty, ErrorNote, EstimatedMark, Field, Spinner } from './ui.tsx';
 import { AddSplitButton } from './MealMenu.tsx';
 import { AddPlate, SEGMENT, WeighList, WeightsInput } from './WeighIn.tsx';
@@ -423,38 +424,6 @@ function SearchResults({
         </p>
       )}
     </div>
-  );
-}
-
-/**
- * One row of either list: one line, name then brand, cut short rather than
- * wrapped so every row is the same height and the list scans straight down.
- * 48px tall, comfortably over the smallest a thumb can hit reliably.
- *
- * Open rows with a rule between them, like the day on Today and the list on
- * Foods, rather than a box each.
- */
-const ROW =
-  'press active:bg-raised flex min-h-12 w-full items-center rounded-lg px-1 text-left';
-
-/** "Bregott · Arla" on a single line; the brand gives way first. */
-function FoodName({
-  name,
-  brand,
-  estimated = false,
-}: {
-  name: string;
-  brand: string | null;
-  estimated?: boolean;
-}) {
-  return (
-    <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
-      <span className="text-ink truncate">
-        {name}
-        <EstimatedMark show={estimated} />
-      </span>
-      {brand && <span className="text-faint min-w-0 shrink-[2] truncate">{brand}</span>}
-    </span>
   );
 }
 

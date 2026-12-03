@@ -5,12 +5,13 @@ import {
   type MyFoodResponse,
 } from '@eats/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState, useDeferredValue } from 'react';
+import { useDeferredValue, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BottomBar, BottomBarSpacer } from '../components/BottomBar.tsx';
 import { DuplicatesCard } from '../components/DuplicatesCard.tsx';
+import { FoodName, ROW } from '../components/FoodRow.tsx';
 import { Sheet } from '../components/Sheet.tsx';
-import { Button, Empty, ErrorNote, EstimatedMark, Spinner } from '../components/ui.tsx';
+import { Button, Empty, ErrorNote, Spinner } from '../components/ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { keys } from '../lib/queries.ts';
 
@@ -324,28 +325,18 @@ export function Foods() {
                         ? toggle(f.id)
                         : navigate(`/foods/${f.id}/edit?from=foods`)
                     }
-                    className="active:bg-surface flex min-h-12 w-full items-center gap-3 py-1.5 text-left"
+                    className={`${ROW} gap-3`}
                   >
                     {selected && <Tick on={selected.has(f.id)} />}
-                    <span className="flex min-w-0 flex-1 flex-col justify-center">
-                      <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
-                        <span className="text-ink truncate">
-                          {f.name}
-                          <EstimatedMark show={f.estimated} />
+                    <FoodName name={f.name} brand={f.brand} estimated={f.estimated} />
+                    {f.entries > 0 && (
+                      <span className="text-faint nums ml-auto shrink-0 text-[13px]">
+                        <span aria-hidden>{f.entries}×</span>
+                        <span className="sr-only">
+                          , logged {f.entries === 1 ? 'once' : `${f.entries} times`}
                         </span>
-                        {f.brand && (
-                          <span className="text-faint min-w-0 shrink-[2] truncate">
-                            {f.brand}
-                          </span>
-                        )}
                       </span>
-                      <span className="text-faint nums text-[11px]">
-                        {Math.round(f.kcal100g)} kcal per 100 g ·{' '}
-                        {f.entries === 0
-                          ? 'never logged'
-                          : `logged ${f.entries === 1 ? 'once' : `${f.entries} times`}`}
-                      </span>
-                    </span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -631,20 +622,8 @@ function MergeSheet({
           <ul className="divide-line max-h-[50dvh] divide-y overflow-y-auto">
             {list.map((f) => (
               <li key={f.id}>
-                <button
-                  type="button"
-                  onClick={() => setTarget(f)}
-                  className="active:bg-surface flex min-h-12 w-full items-baseline gap-1.5 text-left text-sm"
-                >
-                  <span className="text-ink truncate">
-                    {f.name}
-                    <EstimatedMark show={f.estimated} />
-                  </span>
-                  {f.brand && (
-                    <span className="text-faint min-w-0 shrink-[2] truncate">
-                      {f.brand}
-                    </span>
-                  )}
+                <button type="button" onClick={() => setTarget(f)} className={ROW}>
+                  <FoodName name={f.name} brand={f.brand} estimated={f.estimated} />
                 </button>
               </li>
             ))}
