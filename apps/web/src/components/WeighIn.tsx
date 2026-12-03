@@ -75,17 +75,17 @@ function Pill({
 }: {
   grams: number;
   food: FoodResponse | undefined;
-  /** No food picked yet: the food, if any, is a guess, and there is a ×. */
+  /** No food picked yet: the food, if any, is a guess. */
   waiting?: boolean;
   className: string;
   children: ReactNode;
 }) {
   return (
-    <li className={`grid min-w-0 grow rounded-full border text-[13px] ${className}`}>
+    <li className={`grid min-w-12 grow rounded-full border text-[13px] ${className}`}>
       <span
         aria-hidden
-        className={`invisible col-start-1 row-start-1 flex h-0 items-center gap-1.5 overflow-hidden pl-2.5 whitespace-nowrap ${
-          waiting ? 'max-w-[45cqw] pr-9' : 'max-w-[calc((100cqw-19px)/3)] pr-2.5'
+        className={`invisible col-start-1 row-start-1 flex h-0 items-center gap-1.5 overflow-hidden px-2.5 whitespace-nowrap ${
+          waiting ? 'max-w-[45cqw]' : 'max-w-[calc((100cqw-19px)/3)]'
         }`}
       >
         {/* Nothing in here may shrink: it has to ask for its full width. */}
@@ -110,9 +110,12 @@ function Pill({
 /**
  * The plate being put together: a pill for every weight, in the
  * order they were weighed. One with its food picked is solid; tap it to
- * open it up again and pick another. One still waiting is dashed, with a × to
- * remove it. The active pill is where the next food you pick goes; tap any
- * other waiting one to send it there instead.
+ * open it up again and pick another. One still waiting is dashed; tap it to
+ * send the next food there, and tap it again to remove it. However long
+ * apart the taps are: it stays chosen until a food goes on it.
+ *
+ * Only a pill you chose goes on the second tap, not one that is merely next
+ * in line, so a first tap never removes anything.
  *
  * A waiting pill may show a guess, in italics with a question mark. Tap it
  * and pick something else to overrule it.
@@ -161,6 +164,7 @@ export function WeighList({
           );
 
         const active = nextId === s.id;
+        const chosen = weighIn.tapped?.id === s.id;
         const guess = guesses.get(s.id);
         return (
           <Pill
@@ -177,13 +181,15 @@ export function WeighList({
               aria-pressed={active}
               title={guess?.name}
               onClick={() => {
-                weighIn.activate(s.id);
+                if (chosen) weighIn.removeSlot(s.id);
+                else weighIn.activate(s.id);
                 // Choosing where the next food goes is choosing to go and
                 // find it.
                 onNext();
               }}
-              className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-left"
+              className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2.5 text-left"
             >
+              {chosen && <span className="sr-only">Remove </span>}
               <span
                 className={`nums shrink-0 font-medium ${
                   active ? 'text-accent' : 'text-ink'
@@ -200,14 +206,6 @@ export function WeighList({
               ) : (
                 <span className="sr-only">, no food yet</span>
               )}
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove ${round(s.grams)} g`}
-              onClick={() => weighIn.removeSlot(s.id)}
-              className="text-muted grid size-9 shrink-0 place-items-center text-[15px] leading-none"
-            >
-              ×
             </button>
           </Pill>
         );
