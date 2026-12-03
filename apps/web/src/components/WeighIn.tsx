@@ -57,14 +57,14 @@ export const SEGMENT =
   'text-ink placeholder:text-faint focus:bg-accent-soft/50 min-h-11 bg-transparent focus:outline-none';
 
 /**
- * The plate being put together. A weight with its food picked is settled, so
- * it shrinks to a pill, three to a line; one still waiting keeps a row of its
- * own. Tap a pill to open it up again, as a row: pick another food for it, or
- * remove it there. The active row is where the next food you pick goes; tap
- * any other to send it there instead.
+ * The plate being put together: a pill for every weight, three to a line, in
+ * the order they were weighed. One with its food picked is solid; tap it to
+ * open it up again and pick another. One still waiting is dashed, with a × to
+ * remove it. The active pill is where the next food you pick goes; tap any
+ * other waiting one to send it there instead.
  *
- * A row without a food may show a guess, fainter and with a question mark.
- * Tap it and pick something else to overrule it.
+ * A waiting pill may show a guess, in italics with a question mark. Tap it
+ * and pick something else to overrule it.
  *
  * Nothing here is on the log yet. The button under the list adds the lot at
  * once, guesses included, and only when every weight has one or the other.
@@ -96,7 +96,6 @@ export function WeighList({
     const food = s.food ?? guesses.get(s.id);
     return food ? { ...s, food } : s;
   });
-  const picked = weighIn.slots.filter((s) => s.food);
   const waiting = weighIn.slots.filter((s) => !s.food);
   const open = filled.filter((s) => !s.food).length;
   const guessed = waiting.filter((s) => guesses.has(s.id)).length;
@@ -108,85 +107,85 @@ export function WeighList({
   const pressed = useRef<string | null>(null);
   return (
     <div className="space-y-2">
-      <div className="max-h-[35vh] space-y-2 overflow-y-auto">
-        {picked.length > 0 && (
-          <ul aria-label="Picked, not added yet" className="flex flex-wrap gap-1.5">
-            {picked.map((s) => (
+      <ul
+        aria-label="On the plate, not added yet"
+        className="flex max-h-[35vh] flex-wrap gap-1.5 overflow-y-auto"
+      >
+        {weighIn.slots.map((s) => {
+          if (s.food)
+            return (
               <li key={s.id} className="min-w-0 grow basis-[30%]">
                 <button
                   type="button"
-                  title={s.food?.name}
+                  title={s.food.name}
                   onClick={() => {
                     weighIn.reopen(s.id);
                     onNext();
                   }}
-                  className="border-line active:bg-surface flex min-h-9 w-full items-center gap-1.5 rounded-full border px-2.5 text-left text-[13px]"
+                  className="border-line active:bg-surface flex min-h-9.5 w-full items-center gap-1.5 rounded-full border px-2.5 text-left text-[13px]"
                 >
                   <span className="sr-only">Change </span>
                   <span className="nums text-ink shrink-0 font-medium">
                     {round(s.grams)} g
                   </span>
-                  <Marquee className="text-muted">{s.food?.name ?? ''}</Marquee>
-                  <EstimatedMark show={s.food?.estimated ?? false} />
+                  <Marquee className="text-muted">{s.food.name}</Marquee>
+                  <EstimatedMark show={s.food.estimated} />
                 </button>
               </li>
-            ))}
-          </ul>
-        )}
-        {waiting.length > 0 && (
-          <ul aria-label="Weighed, waiting for a food" className="divide-line divide-y">
-            {waiting.map((s) => {
-              const active = nextId === s.id;
-              const guess = guesses.get(s.id);
-              return (
-                <li
-                  key={s.id}
-                  className={`flex items-center rounded-lg ${active ? 'bg-accent-soft' : ''}`}
+            );
+
+          const active = nextId === s.id;
+          const guess = guesses.get(s.id);
+          return (
+            <li
+              key={s.id}
+              // A guess is there to be read before it is accepted, and shares
+              // its pill with the ×, so it gets more room than a settled name.
+              className={`flex min-w-0 grow items-center rounded-full border border-dashed text-[13px] ${
+                guess ? 'basis-[45%]' : 'basis-[30%]'
+              } ${active ? 'border-accent bg-accent-soft' : 'border-faint'}`}
+            >
+              <button
+                type="button"
+                aria-pressed={active}
+                title={guess?.name}
+                onClick={() => {
+                  weighIn.activate(s.id);
+                  // Choosing where the next food goes is choosing to go and
+                  // find it.
+                  onNext();
+                }}
+                className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-left"
+              >
+                <span
+                  className={`nums shrink-0 font-medium ${
+                    active ? 'text-accent' : 'text-ink'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      weighIn.activate(s.id);
-                      // Choosing where the next food goes is choosing to go and
-                      // find it.
-                      onNext();
-                    }}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-2 text-left text-sm"
-                  >
-                    <span
-                      className={`nums w-14 shrink-0 text-right font-medium ${
-                        active ? 'text-accent' : 'text-ink'
-                      }`}
-                    >
-                      {round(s.grams)} g
-                    </span>
-                    {guess ? (
-                      <span className="text-muted truncate italic">
-                        {guess.name}
-                        <EstimatedMark show={guess.estimated} />?
-                        <span className="sr-only"> (a guess)</span>
-                      </span>
-                    ) : (
-                      <span className={active ? 'text-accent' : 'text-faint'}>
-                        {active ? 'Pick a food…' : 'No food yet'}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${round(s.grams)} g`}
-                    onClick={() => weighIn.removeSlot(s.id)}
-                    className="text-muted grid size-11 shrink-0 place-items-center text-[15px] leading-none"
-                  >
-                    ×
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                  {round(s.grams)} g
+                </span>
+                {guess ? (
+                  <>
+                    <Marquee className="text-muted italic">{`${guess.name}?`}</Marquee>
+                    <EstimatedMark show={guess.estimated} />
+                    <span className="sr-only"> (a guess)</span>
+                  </>
+                ) : (
+                  <span className="sr-only">, no food yet</span>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove ${round(s.grams)} g`}
+                onClick={() => weighIn.removeSlot(s.id)}
+                className="text-muted grid size-9 shrink-0 place-items-center text-[15px] leading-none"
+              >
+                ×
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       <Button
         className="w-full"
         disabled={open > 0 || pending || (guessed > 0 && settling)}
