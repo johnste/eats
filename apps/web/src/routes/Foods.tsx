@@ -130,26 +130,25 @@ export function Foods() {
   const [merging, setMerging] = useState(false);
   /** What the last bulk action did, said once. */
   const [notice, setNotice] = useState<string | null>(null);
-  /** The row last ticked or unticked, which a shift-click ranges from. */
+  /** The row last clicked, which a shift-click ranges from. */
   const anchor = useRef<string | null>(null);
   const toggle = (id: string, range: boolean, rows: readonly MyFoodResponse[]) => {
-    const prev = selected ?? new Set<string>();
-    const next = new Set(prev);
-    const from = rows.findIndex((f) => f.id === anchor.current);
+    const next = new Set(selected);
+    // The row clicked decides for the whole range: ticked, it unticks them;
+    // unticked, it ticks them. So a range just selected is taken back, all or
+    // part, by shift-clicking inside it.
+    const on = !next.has(id);
+    const from = range ? rows.findIndex((f) => f.id === anchor.current) : -1;
     const to = rows.findIndex((f) => f.id === id);
-    if (range && from >= 0 && to >= 0) {
-      // Every row between does what the first one did, so a range can be
-      // unticked as well as ticked. The anchor stays put, as in a file list,
-      // so a second shift-click reaches from the same row.
-      const on = prev.has(rows[from]!.id);
-      for (const f of rows.slice(Math.min(from, to), Math.max(from, to) + 1))
-        if (on) next.add(f.id);
-        else next.delete(f.id);
-    } else {
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      anchor.current = id;
+    const hit =
+      from >= 0 && to >= 0
+        ? rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
+        : [id];
+    for (const x of hit) {
+      if (on) next.add(x);
+      else next.delete(x);
     }
+    anchor.current = id;
     setSelected(next);
   };
 
