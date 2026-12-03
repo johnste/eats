@@ -618,8 +618,8 @@ async function callTool(
     const found = await withServings(db, rows);
     if (found.length === 0) {
       return text(
-        `No food matching "${parsed.data.query}". Log it with log_food by ` +
-          'giving a name and per-100g macros.',
+        `No food matching "${parsed.data.query}". If it is a dish, log it with log_dish. ` +
+          'Otherwise use log_food with a name and per-100g macros.',
       );
     }
     return text(
