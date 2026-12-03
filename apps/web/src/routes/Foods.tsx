@@ -27,7 +27,7 @@ const FILTERS: { key: Filter; label: string; keep: (f: MyFoodResponse) => boolea
     // Never eaten, so safe to delete if they were a mistake.
     {
       key: 'unused',
-      label: 'Never logged',
+      label: 'Unused',
       keep: (f) => !f.hidden && !isShared(f) && f.entries === 0,
     },
     // From Open Food Facts or Livsmedelsverket: can be put away or merged, not
@@ -206,14 +206,10 @@ export function Foods() {
   const foods = mine.data ?? [];
   // The field answers each key at once; the list catches up after it.
   const words = searchWords(useDeferredValue(query));
-  // Remembered as Hidden, but everything since brought back or merged: the
+  // Remembered, but nothing of the kind is left, as when all Hidden are back: the
   // list would be empty under a filter that no longer shows, so back to All.
   const remembered = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
-  const active =
-    (remembered.key === 'hidden' || remembered.key === 'shared') &&
-    !foods.some(remembered.keep)
-      ? FILTERS[0]!
-      : remembered;
+  const active = mine.data && !foods.some(remembered.keep) ? FILTERS[0]! : remembered;
   const keep = active.keep;
   const order = SORTS.find((x) => x.key === sort) ?? SORTS[0]!;
   const shown = foods.filter((f) => keep(f) && matches(f, words)).sort(order.compare);
@@ -253,29 +249,35 @@ export function Foods() {
             aria-label="Find one of your foods"
             className="bg-raised border-line text-ink placeholder:text-faint focus:border-accent mb-2 min-h-11 w-full rounded-full border px-4 focus:outline-none"
           />
-          <div role="group" aria-label="Show" className="mb-3 flex flex-wrap gap-1.5">
+          {/* Equal segments on one line, count over name, so five of them fit a
+              phone without wrapping. */}
+          <div
+            role="group"
+            aria-label="Show"
+            className="bg-card mb-3 grid auto-cols-fr grid-flow-col rounded-2xl p-1"
+          >
             {FILTERS.map((f) => {
               const count = foods.filter(f.keep).length;
               const on = active.key === f.key;
-              // Nothing hidden is nothing to show.
-              if ((f.key === 'hidden' || f.key === 'shared') && count === 0 && !on)
-                return null;
+              // Nothing of a kind is nothing to show.
+              if (f.key !== 'all' && count === 0 && !on) return null;
               return (
                 <button
                   key={f.key}
                   type="button"
                   aria-pressed={on}
                   onClick={() => setFilter(f.key)}
-                  className={`flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] ${
-                    on
-                      ? 'border-accent bg-accent-soft text-accent font-medium'
-                      : 'border-line text-muted'
+                  className={`flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl ${
+                    on ? 'bg-accent-soft text-accent' : 'text-muted'
                   }`}
                 >
-                  {f.key !== 'all' && f.key !== 'unused' && (
-                    <StatusIcon status={f.key} decorative />
-                  )}
-                  {f.label} <span className="nums opacity-70">{count}</span>
+                  <span className="flex items-center gap-1 text-[13px]">
+                    {f.key !== 'all' && f.key !== 'unused' && (
+                      <StatusIcon status={f.key} decorative />
+                    )}
+                    <span className="nums">{count}</span>
+                  </span>
+                  <span className="max-w-full truncate text-[11px]">{f.label}</span>
                 </button>
               );
             })}
