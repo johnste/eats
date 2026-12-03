@@ -114,7 +114,7 @@ export const foodResponse = macrosPer100g.extend({
   usualGrams: z.number().nullable().optional(),
 });
 
-/** One of your own foods, with how much it is used, for managing them. */
+/** A food you can tidy -- yours, or a shared one -- with how much it is used, for managing them. */
 export const myFoodResponse = foodResponse.extend({
   /** How many entries on your log point at it; deletable only at zero. */
   entries: z.number(),

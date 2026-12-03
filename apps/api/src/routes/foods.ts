@@ -17,7 +17,7 @@ import {
   suggestResponse,
   updateFoodBody,
 } from '@eats/shared';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -40,7 +40,7 @@ const MERGE_ERRORS: Record<MergeFailure, [400 | 404, string]> = {
       'Livsmedelsverket and Open Food Facts can be kept, not removed.',
   ],
 };
-import { foods, foodServings, logEntries } from '../db/schema.ts';
+import { foods, foodServings, logEntries, foodHides } from '../db/schema.ts';
 import {
   findByBarcode,
   companionFoods,
@@ -57,6 +57,7 @@ import {
   toFoodResponse,
   upsertOffFood,
   withServings,
+  visibleTo,
 } from '../lib/foods.ts';
 import { OffUnavailableError } from '../lib/off.ts';
 
@@ -80,6 +81,13 @@ export const foodRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
 
       // Don't offer a remote result we already hold locally.
       const seen = new Set(local.map((f) => f.barcode).filter(Boolean));
+      // Nor one this user has put away: it would be back by the other door.
+      const put = await db
+        .select({ barcode: foods.barcode })
+        .from(foodHides)
+        .innerJoin(foods, eq(foods.id, foodHides.foodId))
+        .where(eq(foodHides.userId, user.id));
+      for (const { barcode } of put) if (barcode) seen.add(barcode);
 
       let offHits: { barcode: string; name: string; brand: string | null }[] = [];
       let offUnavailable = false;
@@ -204,7 +212,7 @@ export const foodRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         ? await db
             .select()
             .from(foods)
-            .where(and(inArray(foods.id, ids), isNull(foods.hiddenAt)))
+            .where(and(inArray(foods.id, ids), visibleTo(user.id)))
         : [];
       const picking = new Map(
         (await forPicking(db, user.id, rows)).map((f) => [f.id, f]),

@@ -153,6 +153,25 @@ export const foods = pgTable(
   ],
 );
 
+/**
+ * Shared foods -- Open Food Facts, Livsmedelsverket -- one user has put away.
+ * Their own foods carry hiddenAt instead; these belong to everyone, so hiding
+ * one is a fact about the user and not about the food.
+ */
+export const foodHides = pgTable(
+  'food_hides',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    foodId: uuid('food_id')
+      .notNull()
+      .references(() => foods.id, { onDelete: 'cascade' }),
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.foodId] })],
+);
+
 /** Display shortcuts ("1 slice = 28 g"); never the unit of storage. */
 export const foodServings = pgTable(
   'food_servings',

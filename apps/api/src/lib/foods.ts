@@ -99,9 +99,23 @@ export async function usualGrams(
   return new Map(rows.map((r) => [r.foodId, Math.round(Number(r.usual))]));
 }
 
+/** This user put away this shared food. Table names spelled out, as below. */
+export const hiddenBy = (userId: string) =>
+  sql<boolean>`exists (
+    select 1 from food_hides fh
+    where fh.food_id = foods.id and fh.user_id = ${userId}
+  )`;
+
+/** Not put away, whether it is the user's own or shared. */
+export const visibleTo = (userId: string) =>
+  and(isNull(foods.hiddenAt), sql`not ${hiddenBy(userId)}`);
+
 /**
- * Every food this user has added, with how often it is on their log and
- * when it last was -- the Foods tab, where they are looked after.
+ * Every food this user can tidy, with how often it is on their log and when
+ * it last was -- the Foods tab. That is their own, every Open Food Facts
+ * product held here, since all of those come up in search, and the
+ * Livsmedelsverket foods they have used or hidden; the rest of that table is
+ * thousands of rows nobody has touched.
  */
 export async function myFoods(db: Database, userId: string) {
   const rows = await db
@@ -118,9 +132,23 @@ export async function myFoods(db: Database, userId: string) {
         select max(le.logged_on)::text from log_entries le
         where le.food_id = foods.id and le.user_id = ${userId}
       )`,
+      put: hiddenBy(userId),
     })
     .from(foods)
-    .where(and(eq(foods.source, 'custom'), eq(foods.createdBy, userId)))
+    .where(
+      or(
+        and(eq(foods.source, 'custom'), eq(foods.createdBy, userId)),
+        eq(foods.source, 'off'),
+        and(
+          eq(foods.source, 'slv'),
+          sql`(
+            exists (select 1 from log_entries le
+                    where le.food_id = foods.id and le.user_id = ${userId})
+            or ${hiddenBy(userId)}
+          )`,
+        ),
+      ),
+    )
     .orderBy(sql`lower(${foods.name})`);
   const withS = await withServings(
     db,
@@ -130,7 +158,7 @@ export async function myFoods(db: Database, userId: string) {
     ...f,
     entries: rows[i]!.entries,
     lastLoggedOn: rows[i]!.lastLoggedOn,
-    hidden: rows[i]!.food.hiddenAt !== null,
+    hidden: rows[i]!.food.hiddenAt !== null || rows[i]!.put,
   }));
 }
 
@@ -200,7 +228,7 @@ export async function companionFoods(
           foods.id,
           ranked.map((r) => r.foodId),
         ),
-        isNull(foods.hiddenAt),
+        visibleTo(userId),
       ),
     );
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -481,7 +509,7 @@ export async function searchLocal(
     .where(
       and(
         ...words.map((w) => ilike(haystack, `%${like(w)}%`)),
-        ...(includeHidden ? [] : [isNull(foods.hiddenAt)]),
+        ...(includeHidden ? [] : [visibleTo(userId)]),
         // Your own foods always, plus whichever shared sources are switched
         // on. `or` needs at least one arm, and your own foods are it.
         or(
@@ -586,7 +614,7 @@ export async function recentFoods(
       ) recent`,
       sql`recent.food_id = ${foods.id}`,
     )
-    .where(isNull(foods.hiddenAt))
+    .where(visibleTo(userId))
     // nulls last is not the default for desc in Postgres, and without it
     // every food you have never logged to this meal would sort to the top.
     .orderBy(sql`recent.last_meal_at desc nulls last, recent.last_at desc`)

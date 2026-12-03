@@ -15,7 +15,9 @@ import { Button, Empty, ErrorNote, Spinner } from '../components/ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { keys } from '../lib/queries.ts';
 
-type Filter = 'all' | 'estimated' | 'unused' | 'hidden';
+const isShared = (f: MyFoodResponse) => f.source !== 'custom';
+
+type Filter = 'all' | 'shared' | 'estimated' | 'unused' | 'hidden';
 
 const FILTERS: { key: Filter; label: string; keep: (f: MyFoodResponse) => boolean }[] =
   [
@@ -23,7 +25,14 @@ const FILTERS: { key: Filter; label: string; keep: (f: MyFoodResponse) => boolea
     // The guesses are the ones worth a second look when a label turns up.
     { key: 'estimated', label: 'Estimated', keep: (f) => !f.hidden && f.estimated },
     // Never eaten, so safe to delete if they were a mistake.
-    { key: 'unused', label: 'Never logged', keep: (f) => !f.hidden && f.entries === 0 },
+    {
+      key: 'unused',
+      label: 'Never logged',
+      keep: (f) => !f.hidden && !isShared(f) && f.entries === 0,
+    },
+    // From Open Food Facts or Livsmedelsverket: can be put away or merged, not
+    // changed.
+    { key: 'shared', label: 'Shared', keep: (f) => !f.hidden && isShared(f) },
     // Put away: kept for the days that point at them, out of every picker.
     { key: 'hidden', label: 'Hidden', keep: (f) => f.hidden },
   ];
@@ -93,11 +102,11 @@ function useRemembered<T>(key: string, initial: T, storage: () => Storage) {
 const SCROLL_KEY = 'eats.foods.scroll';
 
 /**
- * The foods you have added -- by hand, from a scanned label, or by an agent
- * logging for you -- in one place to look over, correct and tidy up.
+ * The foods search can offer you, in one place to look over, correct and tidy
+ * up: those you or an agent added, and the shared ones you come across.
  *
- * Only your own foods: Livsmedelsverket and Open Food Facts are shared
- * reference data, and their numbers are not yours to change.
+ * Shared numbers are not yours to change, so those can only be hidden or
+ * merged, which only you notice.
  */
 export function Foods() {
   const navigate = useNavigate();
@@ -186,7 +195,8 @@ export function Foods() {
   // list would be empty under a filter that no longer shows, so back to All.
   const remembered = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
   const active =
-    remembered.key === 'hidden' && !foods.some(remembered.keep)
+    (remembered.key === 'hidden' || remembered.key === 'shared') &&
+    !foods.some(remembered.keep)
       ? FILTERS[0]!
       : remembered;
   const keep = active.keep;
@@ -203,7 +213,7 @@ export function Foods() {
         </Button>
       </div>
       <p className="text-muted mb-4 text-[13px]">
-        Everything you or an agent has added. Tap one to correct it.
+        Tap one of yours to correct it. Shared ones can be hidden or merged.
       </p>
 
       <DuplicatesCard />
@@ -233,7 +243,8 @@ export function Foods() {
               const count = foods.filter(f.keep).length;
               const on = active.key === f.key;
               // Nothing hidden is nothing to show.
-              if (f.key === 'hidden' && count === 0 && !on) return null;
+              if ((f.key === 'hidden' || f.key === 'shared') && count === 0 && !on)
+                return null;
               return (
                 <button
                   key={f.key}
@@ -323,14 +334,25 @@ export function Foods() {
                     onClick={() =>
                       selected
                         ? toggle(f.id)
-                        : navigate(`/foods/${f.id}/edit?from=foods`)
+                        : // A shared food's values aren't yours to edit, so a
+                          // tap goes to what you can do with it.
+                          isShared(f)
+                          ? (setNotice(null), setSelected(new Set([f.id])))
+                          : navigate(`/foods/${f.id}/edit?from=foods`)
                     }
                     className={`${ROW} gap-3`}
                   >
                     {selected && <Tick on={selected.has(f.id)} />}
                     <FoodName name={f.name} brand={f.brand} estimated={f.estimated} />
+                    {isShared(f) && (
+                      <span className="text-faint ml-auto shrink-0 text-[11px]">
+                        shared
+                      </span>
+                    )}
                     {f.entries > 0 && (
-                      <span className="text-faint nums ml-auto shrink-0 text-[13px]">
+                      <span
+                        className={`text-faint nums shrink-0 text-[13px] ${isShared(f) ? '' : 'ml-auto'}`}
+                      >
                         <span aria-hidden>{f.entries}×</span>
                         <span className="sr-only">
                           , logged {f.entries === 1 ? 'once' : `${f.entries} times`}
@@ -412,8 +434,8 @@ function useBulk(onDone: (message: string) => void) {
             result.hidden === 0
               ? `${n(deleted)} deleted.`
               : deleted === 0
-                ? `${n(result.hidden)} hidden, as they're on past days.`
-                : `${n(deleted)} deleted, and ${result.hidden} hidden, as they're on past days.`,
+                ? `${n(result.hidden)} hidden instead.`
+                : `${n(deleted)} deleted, and ${result.hidden} hidden instead.`,
           merge: `${n(result.done)} merged; ${result.moved} ${
             result.moved === 1 ? 'entry' : 'entries'
           } moved.`,
@@ -447,7 +469,8 @@ function SelectionBar({
   const bulk = useBulk(onDone);
   const [arming, setArming] = useState(false);
   const ids = picked.map((f) => f.id);
-  const logged = picked.filter((f) => f.entries > 0).length;
+  const shared = picked.filter(isShared).length;
+  const logged = picked.filter((f) => !isShared(f) && f.entries > 0).length;
   const none = picked.length === 0 || bulk.isPending;
   const remove = (
     <Button
@@ -479,6 +502,12 @@ function SelectionBar({
       {bulk.error instanceof ApiError && <ErrorNote>{bulk.error.message}</ErrorNote>}
       {arming ? (
         <div className="space-y-2">
+          {shared > 0 && (
+            <p className="text-muted text-[13px]">
+              Shared foods are hidden for you instead. You can bring them back under
+              Hidden.
+            </p>
+          )}
           {logged > 0 && (
             <p className="text-muted text-[13px]">
               {logged === picked.length

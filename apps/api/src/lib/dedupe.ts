@@ -1,7 +1,8 @@
 import type { BulkFoodsBody, BulkFoodsResponse } from '@eats/shared';
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Database, Executor } from '../db/client.ts';
-import { foods, foodServings, foodViews, logEntries } from '../db/schema.ts';
+import { foodHides, foods, foodServings, foodViews, logEntries } from '../db/schema.ts';
+import { visibleTo } from './foods.ts';
 
 /**
  * Two foods are the same for this purpose when their names match apart from
@@ -67,7 +68,7 @@ export async function findDuplicates(
           eq(foods.createdBy, userId),
         ),
         // Put away on purpose; not a duplicate to nag about.
-        isNull(foods.hiddenAt),
+        visibleTo(userId),
       ),
     );
 
@@ -112,13 +113,16 @@ export type MergeFailure =
  *
  * Only your own foods can be the one that disappears. Livsmedelsverket and
  * Open Food Facts rows are shared reference data, and deleting one to tidy
- * your own list would take it from everything else that points at it.
+ * your own list would take it from everything else that points at it. With
+ * `allowShared`, one is put away for this user instead of deleted.
  */
 export async function mergeFoods(
   db: Executor,
   userId: string,
   sourceId: string,
   targetId: string,
+  /** A shared food may be the one merged away: put away, not deleted. */
+  allowShared = false,
 ): Promise<{ moved: number } | MergeFailure> {
   if (sourceId === targetId) return 'same-food';
 
@@ -131,6 +135,24 @@ export async function mergeFoods(
 
   if (!source) return 'source-missing';
   if (!target) return 'target-missing';
+  // Someone else's own food is not a thing to log against.
+  if (target.source === 'custom' && target.createdBy !== userId)
+    return 'target-missing';
+  if (source.source !== 'custom' && allowShared) {
+    return db.transaction(async (tx) => {
+      const moved = await tx
+        .update(logEntries)
+        .set({ foodId: targetId })
+        .where(and(eq(logEntries.foodId, sourceId), eq(logEntries.userId, userId)))
+        .returning({ id: logEntries.id });
+      await tx
+        .insert(foodViews)
+        .values({ userId, foodId: targetId })
+        .onConflictDoNothing();
+      await hideShared(tx, userId, [sourceId]);
+      return { moved: moved.length };
+    });
+  }
   if (source.source !== 'custom' || source.createdBy !== userId) {
     return 'source-not-yours';
   }
@@ -158,12 +180,31 @@ export async function mergeFoods(
   });
 }
 
+/** Put away the shared foods among these, for this user. Returns how many. */
+async function hideShared(
+  db: Executor,
+  userId: string,
+  ids: string[],
+): Promise<number> {
+  const shared = await db
+    .select({ id: foods.id })
+    .from(foods)
+    .where(and(inArray(foods.id, ids), inArray(foods.source, ['off', 'slv'])));
+  if (shared.length > 0)
+    await db
+      .insert(foodHides)
+      .values(shared.map((f) => ({ userId, foodId: f.id })))
+      .onConflictDoNothing();
+  return shared.length;
+}
+
 /**
  * Tidying several foods at once: hiding, deleting or merging them.
  *
- * Only your own foods are touched; anything else among the ids is counted
- * as skipped rather than failing the lot, so a selection that happens to
- * include a shared food still does what it can. Deleting removes the foods
+ * Shared foods are never changed, as everyone here uses them. Hiding or
+ * deleting one puts it away for this user alone, and merging one moves this
+ * user's entries off it and then puts it away. Anyone else's own food among
+ * the ids is counted as skipped rather than failing the lot. Deleting removes the foods
  * never logged and hides the rest: a logged food is part of past days, so
  * it cannot go, but out of sight is what deleting it was for.
  * Merging is all or nothing: one transaction, so a failure partway leaves
@@ -182,17 +223,24 @@ export async function bulkFoods(
   );
 
   if (body.action === 'hide' || body.action === 'unhide') {
-    const done = await db
-      .update(foods)
-      .set({ hiddenAt: body.action === 'hide' ? new Date() : null })
-      .where(mine)
-      .returning({ id: foods.id });
-    return {
-      done: done.length,
-      skipped: ids.length - done.length,
-      moved: 0,
-      hidden: body.action === 'hide' ? done.length : 0,
-    };
+    const hide = body.action === 'hide';
+    return db.transaction(async (tx) => {
+      const own = await tx
+        .update(foods)
+        .set({ hiddenAt: hide ? new Date() : null })
+        .where(mine)
+        .returning({ id: foods.id });
+      const shared = hide
+        ? await hideShared(tx, userId, ids)
+        : (
+            await tx
+              .delete(foodHides)
+              .where(and(eq(foodHides.userId, userId), inArray(foodHides.foodId, ids)))
+              .returning({ id: foodHides.foodId })
+          ).length;
+      const done = own.length + shared;
+      return { done, skipped: ids.length - done, moved: 0, hidden: hide ? done : 0 };
+    });
   }
 
   if (body.action === 'delete') {
@@ -209,12 +257,13 @@ export async function bulkFoods(
         .set({ hiddenAt: new Date() })
         .where(and(mine, logged))
         .returning({ id: foods.id });
-      const done = deleted.length + hidden.length;
+      const shared = await hideShared(tx, userId, ids);
+      const done = deleted.length + hidden.length + shared;
       return {
         done,
         skipped: ids.length - done,
         moved: 0,
-        hidden: hidden.length,
+        hidden: hidden.length + shared,
       };
     });
   }
@@ -224,7 +273,7 @@ export async function bulkFoods(
     let done = 0;
     let moved = 0;
     for (const id of sources) {
-      const result = await mergeFoods(tx, userId, id, body.targetId);
+      const result = await mergeFoods(tx, userId, id, body.targetId, true);
       if (result === 'target-missing')
         return { done: 0, skipped: ids.length, moved: 0, hidden: 0 };
       if (typeof result === 'string') continue;
