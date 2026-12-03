@@ -74,7 +74,7 @@ export function TabBar() {
         {active >= 0 && (
           <li
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 flex items-start justify-center transition-transform duration-500 ease-(--ease-spring)"
+            className="pointer-events-none absolute inset-y-0 left-0 flex items-start justify-center transition-transform duration-150 ease-(--ease-out)"
             style={{
               width: `${100 / TABS.length}%`,
               transform: `translateX(${active * 100}%)`,
@@ -98,19 +98,16 @@ export function TabBar() {
                 }
               }}
               className={({ isActive }) =>
-                `press flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                `press flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
                   isActive ? 'text-accent' : 'text-faint'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  {/* Keyed on being active, so arriving at a tab remounts
-                      its icon and plays the pop once. */}
                   <svg
-                    key={String(isActive)}
                     viewBox="0 0 24 24"
-                    className={`size-5 ${isActive ? 'animate-pop' : ''}`}
+                    className="size-5"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth={isActive ? 2.2 : 1.8}

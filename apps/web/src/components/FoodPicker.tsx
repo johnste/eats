@@ -432,8 +432,7 @@ function SearchResults({
  * 48px tall, comfortably over the smallest a thumb can hit reliably.
  *
  * Open rows with a rule between them, like the day on Today and the list on
- * Foods, rather than a box each: on the grid paper a stack of filled boxes
- * read as a different app.
+ * Foods, rather than a box each.
  */
 const ROW =
   'press active:bg-raised flex min-h-12 w-full items-center rounded-lg px-1 text-left';

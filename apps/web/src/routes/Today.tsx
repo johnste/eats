@@ -52,7 +52,7 @@ const COLLAPSED_KEY = 'eats:collapsed-meals';
  */
 const seenEntries = new Map<string, Set<string>>();
 const arrivedAt = new Map<string, number>();
-const ARRIVAL_MS = 900;
+const ARRIVAL_MS = 500;
 
 function isArriving(date: string, ids: string[], id: string) {
   let seen = seenEntries.get(date);
@@ -149,7 +149,11 @@ export function Today() {
   };
 
   const canForward = date < today;
-  const { swipe, handlers } = useSwipe({
+  const {
+    swipe,
+    ref: swipeRef,
+    handlers,
+  } = useSwipe({
     onLeft: () => go(1),
     onRight: () => go(-1),
     canLeft: canForward,
@@ -160,54 +164,23 @@ export function Today() {
   });
 
   // Pulling from the right edge reveals the previous day, and vice versa.
-  const peekDate = swipe.direction === 'right' ? addDays(date, -1) : addDays(date, 1);
+  const peekDate = swipe?.direction === 'right' ? addDays(date, -1) : addDays(date, 1);
 
   return (
     <div {...handlers} className="swipe-area relative">
-      {/* Which day you would land on, held still while the glow does the work. */}
-      {swipe.dragging && swipe.direction && swipe.progress > 0.15 && (
+      {/* Which day you would land on. */}
+      {swipe && (
         <div
           aria-hidden
-          className={`pointer-events-none absolute top-1 z-20 ${
+          className={`pointer-events-none absolute top-1 z-20 text-[11px] font-medium ${
             swipe.direction === 'right' ? 'left-0' : 'right-0'
-          }`}
-          style={{ opacity: swipe.progress }}
+          } ${swipe.willCommit ? 'text-accent' : 'text-faint'}`}
         >
-          <span
-            className={`text-[11px] font-medium ${
-              swipe.willCommit ? 'text-accent' : 'text-faint'
-            }`}
-          >
-            {humanDate(peekDate, today)}
-          </span>
+          {humanDate(peekDate, today)}
         </div>
       )}
 
-      <div
-        data-swiping={swipe.dragging || undefined}
-        style={{
-          // Omitted entirely when the view is at rest. A transform that is
-          // always present, even as translateX(0px), keeps the whole page in
-          // its own layer for the browser to maintain while you scroll.
-          ...(swipe.offset !== 0 ? { transform: `translateX(${swipe.offset}px)` } : {}),
-          // The glow sits on the side the incoming day comes from: pulling
-          // right reveals yesterday on the left, so the left edge lights.
-          // color-mix carries the strength so the hue stays a single token
-          // rather than being duplicated per opacity step.
-          ...(swipe.dragging && swipe.progress > 0
-            ? {
-                ['--swipe-glow' as string]: `${
-                  swipe.direction === 'right' ? -18 : 18
-                }px 0 28px -10px color-mix(in oklch, ${
-                  swipe.willCommit ? 'var(--color-accent)' : 'var(--color-faint)'
-                } ${Math.round(swipe.progress * 85)}%, transparent)`,
-              }
-            : {}),
-        }}
-        className={`relative z-10 ${
-          swipe.dragging ? '' : 'transition-transform duration-200'
-        }`}
-      >
+      <div ref={swipeRef}>
         <header className="mb-3 flex items-center justify-between">
           <StepButton label="Previous day" onClick={() => go(-1)} d="M15 18l-6-6 6-6" />
           <div className="text-center">
@@ -230,10 +203,9 @@ export function Today() {
         {day.isError && <ErrorNote>Couldn't load this day.</ErrorNote>}
 
         {day.data && (
-          <div className="space-y-6">
-            <Card className="animate-rise">
+          <div className="space-y-3">
+            <Card>
               <DaySummary
-                date={date}
                 totals={day.data.totals}
                 goal={day.data.goal}
                 maintenance={maintenance}
@@ -242,7 +214,7 @@ export function Today() {
               />
             </Card>
 
-            <Card className="animate-rise [animation-delay:70ms]">
+            <Card className="!py-0">
               {(Object.keys(MEAL_LABELS) as Meal[]).map((meal) => {
                 const entries = day.data.meals[meal] ?? [];
                 const meta = MACRO_META[focus];
@@ -268,7 +240,7 @@ export function Today() {
                     ref={drag.register(meal)}
                     // Bleeds into the gutter so the drop highlight reads as
                     // a region rather than a stripe behind the text.
-                    className={`-mx-3 rounded-2xl px-3 py-4 transition-colors ${
+                    className={`-mx-3 rounded-2xl px-3 py-3 ${
                       targeted && drag.state?.from !== meal ? 'bg-accent-soft' : ''
                     }`}
                   >
@@ -289,7 +261,7 @@ export function Today() {
                           {entries.length > 0 && (
                             <svg
                               viewBox="0 0 24 24"
-                              className={`text-faint size-3 transition-transform ${
+                              className={`text-faint size-3 ${
                                 folded ? '' : 'rotate-180'
                               }`}
                               fill="none"
@@ -348,7 +320,7 @@ export function Today() {
                                 remove.mutate(entry.id);
                               }
                             }}
-                            className={`group -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 transition-opacity ${
+                            className={`group -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 ${
                               drag.state?.entryId === entry.id ? 'opacity-40' : ''
                             } ${
                               leaving === entry.id
@@ -371,7 +343,7 @@ export function Today() {
                                 if (drag.consumeClick()) return;
                                 setEditing(entry);
                               }}
-                              className="min-h-11 min-w-0 flex-1 touch-none py-1 text-left select-none"
+                              className="min-h-11 min-w-0 flex-1 py-1 text-left select-none"
                             >
                               <span className="text-ink block truncate text-[13px] leading-tight">
                                 {entry.food.name}
@@ -484,11 +456,8 @@ export function Today() {
         <div
           aria-hidden
           className="bg-raised border-accent text-ink pointer-events-none fixed z-50 max-w-[60vw] truncate rounded-xl border-2 px-3 py-2 text-[13px] font-medium shadow-lg"
-          style={{
-            left: drag.state.x,
-            top: drag.state.y,
-            transform: 'translate(-50%, -140%)',
-          }}
+          ref={drag.ghost}
+          style={{ left: 0, top: 0 }}
         >
           {drag.state.label}
         </div>

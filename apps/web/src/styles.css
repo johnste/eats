@@ -34,14 +34,10 @@
 }
 
 /**
- * Blueprint on grid paper. One scheme, dark, whatever the phone is set to: a
- * food diary is mostly opened in a kitchen in the evening, and the colours
- * were chosen against this background rather than flipped onto it.
- *
- * The page is drafting navy ruled with a faint grid (see html, below), and
- * structure -- outlines, dividers, the target wireframes -- is drawn in a
- * near-white ink, so the charts read as drawn on the page rather than placed
- * on top of it.
+ * One scheme, dark, whatever the phone is set to: a food diary is mostly
+ * opened in a kitchen in the evening, and the colours were chosen against
+ * this background rather than flipped onto it. Plain, soft-edged panels on a
+ * near-black slate; the only strong colour is the data and what you press.
  *
  * Two cyans, on purpose. --color-accent is the bright one, for buttons, links
  * and anything you press. --color-mark is the same hue stepped down into the
@@ -62,12 +58,13 @@
     'Space Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  --color-surface: oklch(0.24 0.05 250);
-  --color-raised: oklch(0.285 0.055 250);
-  --color-ink: oklch(0.97 0.01 240);
-  --color-muted: oklch(0.8 0.04 240);
-  --color-faint: oklch(0.68 0.05 242);
-  --color-line: oklch(0.38 0.06 248);
+  --color-surface: oklch(0.185 0.018 260);
+  --color-card: oklch(0.222 0.021 260);
+  --color-raised: oklch(0.27 0.024 260);
+  --color-ink: oklch(0.97 0.006 250);
+  --color-muted: oklch(0.8 0.018 255);
+  --color-faint: oklch(0.69 0.022 255);
+  --color-line: oklch(0.345 0.024 260);
 
   --color-accent: oklch(0.85 0.11 225);
   --color-accent-soft: oklch(0.34 0.07 232);
@@ -79,43 +76,24 @@
 
   --color-danger: oklch(0.7 0.17 22);
 
-  --color-grid: oklch(0.7 0.08 240 / 0.045);
-
   --radius-card: 1.25rem;
 
-  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -8px oklch(0 0 0 / 0.45);
-
   /*
-   * Motion. Two curves, used everywhere: --ease-out for things settling into
-   * place, --ease-spring for things you caused, which overshoot a touch and
-   * come back. The overshoot is what makes a tap feel answered; keeping it to
-   * what you did, and off what merely loads, keeps it from getting tiring.
+   * Motion. Short, and only transform and opacity, which the browser can
+   * animate without redoing layout or paint. Nothing plays when a screen
+   * merely loads: content that fades in is content you wait for.
    */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* backwards, never both: an animation still filling a transform makes its
-     element the containing block for anything position: fixed inside it,
-     and the dragged-entry ghost on Today would be pinned to the page. */
-  --animate-rise: rise 420ms var(--ease-out) backwards;
-  --animate-sheet-in: sheet-in 380ms var(--ease-out) both;
-  --animate-sheet-out: sheet-out 200ms ease-in both;
-  --animate-fade-in: fade-in 240ms ease-out both;
-  --animate-fade-out: fade-out 200ms ease-in both;
-  --animate-toast-in: toast-in 460ms var(--ease-spring) both;
-  --animate-entry-in: entry-in 900ms var(--ease-out) backwards;
-  --animate-row-out: row-out 220ms ease-in both;
+  --animate-sheet-in: sheet-in 200ms var(--ease-out) both;
+  --animate-sheet-out: sheet-out 140ms ease-in both;
+  --animate-fade-in: fade-in 150ms ease-out both;
+  --animate-fade-out: fade-out 140ms ease-in both;
+  --animate-toast-in: toast-in 200ms var(--ease-out) both;
+  --animate-entry-in: entry-in 500ms ease-out backwards;
+  --animate-row-out: row-out 130ms ease-in both;
   --animate-drift: drift 4s ease-in-out infinite alternate;
-  --animate-pop: pop 360ms var(--ease-spring);
-  --animate-ray: ray 700ms var(--ease-out) both;
-  --animate-bob: bob 900ms ease-in-out infinite;
 
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-  }
   @keyframes sheet-in {
     from {
       transform: translateY(100%);
@@ -139,21 +117,13 @@
   @keyframes toast-in {
     from {
       opacity: 0;
-      transform: translateY(16px) scale(0.96);
+      transform: translateY(12px);
     }
   }
-  /* Slides in, then lets go of a turquoise wash: the thing you just logged is
-     the thing your eye should land on when the screen comes back. */
+  /* What you just logged starts out faint, so your eye lands on it. */
   @keyframes entry-in {
-    0% {
-      opacity: 0;
-      transform: translateX(-12px);
-      background: var(--color-accent-soft);
-    }
-    35% {
-      opacity: 1;
-      transform: none;
-      background: var(--color-accent-soft);
+    from {
+      opacity: 0.15;
     }
   }
   /* A name too long for its pill: there, a pause, and back. */
@@ -173,32 +143,6 @@
       transform: translateX(24px);
     }
   }
-  /* A dash that runs out along each ray and is gone: drawn, like the
-     columns, rather than a burst of filled particles. Needs pathLength="1". */
-  @keyframes ray {
-    from {
-      stroke-dasharray: 1 1;
-      stroke-dashoffset: 1;
-    }
-    to {
-      stroke-dasharray: 1 1;
-      stroke-dashoffset: -1;
-    }
-  }
-  @keyframes bob {
-    0%,
-    100% {
-      height: 35%;
-    }
-    50% {
-      height: 100%;
-    }
-  }
-  @keyframes pop {
-    40% {
-      transform: scale(1.18);
-    }
-  }
 }
 
 @layer theme {
@@ -207,15 +151,8 @@
   }
 }
 
-/* The drafting grid. On html so it runs under every screen, and scrolls with
-   the page rather than being fixed: a fixed background repaints on every
-   scroll frame on phones, and paper moves with what is drawn on it anyway. */
 html {
   background-color: var(--color-surface);
-  background-image:
-    linear-gradient(var(--color-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
-  background-size: 16px 16px;
   color: var(--color-ink);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -250,26 +187,6 @@ h2 {
   font-weight: 500;
 }
 
-/**
- * While the day is being swiped, the cards themselves light on the leading
- * edge. The glow belongs to the content rather than sitting behind it, which
- * reads as the day lifting towards the day you are pulling in.
- *
- * --swipe-glow is composed in Today.tsx, where the direction and strength of
- * the drag are known; unset, this collapses to the ordinary card shadow.
- */
-
-/* Only while a finger is down. Composing the glow into every card's shadow
-   at all times means each card's shadow depends on an inherited custom
-   property, so the whole list restyles whenever that property changes -- and
-   it buys nothing for the 99% of the time nobody is swiping. */
-/* The glow has nothing to sit on now that cards have no fill, so it goes on
-   the day itself. The element carrying data-swiping is the same one that
-   composes --swipe-glow, so the rule belongs on it rather than below it. */
-[data-swiping] {
-  box-shadow: var(--swipe-glow, 0 0 transparent);
-}
-
 /* While an entry is being dragged the page must hold still under it. The
    touchmove handler does the real work; this is the belt to its braces. */
 html.dragging,
@@ -301,11 +218,11 @@ html.dragging body {
  * colour change because the colour is usually carrying meaning already.
  */
 .press {
-  transition: transform 160ms var(--ease-spring);
+  transition: transform 100ms ease-out;
 }
 .press:active {
-  transform: scale(0.94);
-  transition-duration: 60ms;
+  transform: scale(0.97);
+  transition-duration: 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

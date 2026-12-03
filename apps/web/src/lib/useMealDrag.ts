@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Meal } from '@eats/shared';
 
 /** Long enough not to fire while you are starting a scroll or a day swipe. */
@@ -12,8 +12,6 @@ const EDGE_SPEED = 12;
 export interface MealDragState {
   entryId: string;
   label: string;
-  x: number;
-  y: number;
   from: Meal;
   over: Meal | null;
 }
@@ -38,6 +36,31 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
   const live = useRef<MealDragState | null>(null);
   const sections = useRef(new Map<Meal, HTMLElement>());
   const dragged = useRef(false);
+  // Where the finger is, and the label under it. Moved directly rather than
+  // through state, so a drag does not render the whole day every frame.
+  const at = useRef({ x: 0, y: 0 });
+  const ghostEl = useRef<HTMLElement | null>(null);
+  const place = () => {
+    const { x, y } = at.current;
+    if (ghostEl.current)
+      ghostEl.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -140%)`;
+  };
+  const ghost = useCallback((el: HTMLElement | null) => {
+    ghostEl.current = el;
+    if (el) place();
+  }, []);
+
+  // Rows must scroll the page until a press lands, so they cannot declare
+  // touch-action: none, and by the time it lands the browser has decided
+  // whether anyone may stop the scroll. So the listener is always there, and
+  // only says no during a drag.
+  useEffect(() => {
+    const block = (ev: TouchEvent) => {
+      if (live.current) ev.preventDefault();
+    };
+    document.addEventListener('touchmove', block, { passive: false });
+    return () => document.removeEventListener('touchmove', block);
+  }, []);
 
   const apply = useCallback((next: MealDragState | null) => {
     live.current = next;
@@ -72,10 +95,6 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
     let lastY = startY;
     let raf = 0;
 
-    // Non-passive, so it can actually stop the page moving. The finger has
-    // not travelled when the press lands, so the browser has not yet
-    // committed the gesture to scrolling.
-    const blockScroll = (ev: TouchEvent) => ev.preventDefault();
     const blockMenu = (ev: Event) => ev.preventDefault();
 
     const cleanup = () => {
@@ -84,9 +103,12 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onUp);
-      document.removeEventListener('touchmove', blockScroll);
       document.removeEventListener('contextmenu', blockMenu);
       document.documentElement.classList.remove('dragging');
+    };
+
+    const hover = (over: Meal | null) => {
+      if (live.current && live.current.over !== over) apply({ ...live.current, over });
     };
 
     const creep = () => {
@@ -95,7 +117,7 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
         lastY < EDGE ? -EDGE_SPEED : lastY > window.innerHeight - EDGE ? EDGE_SPEED : 0;
       if (dy !== 0) {
         window.scrollBy(0, dy);
-        if (live.current) apply({ ...live.current, over: mealAt(lastY) });
+        hover(mealAt(lastY));
       }
       raf = requestAnimationFrame(creep);
     };
@@ -103,14 +125,12 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
     const begin = () => {
       dragging = true;
       navigator.vibrate?.(12);
-      document.addEventListener('touchmove', blockScroll, { passive: false });
       document.addEventListener('contextmenu', blockMenu);
       document.documentElement.classList.add('dragging');
+      at.current = { x: startX, y: startY };
       apply({
         entryId: entry.id,
         label: entry.label,
-        x: startX,
-        y: startY,
         from: entry.meal,
         over: entry.meal,
       });
@@ -127,12 +147,9 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
         return;
       }
       if (live.current) {
-        apply({
-          ...live.current,
-          x: ev.clientX,
-          y: ev.clientY,
-          over: mealAt(ev.clientY),
-        });
+        at.current = { x: ev.clientX, y: ev.clientY };
+        place();
+        hover(mealAt(ev.clientY));
       }
     };
 
@@ -163,6 +180,8 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
 
   return {
     state,
+    /** Ref for the label that follows the finger. */
+    ghost,
     register,
     /** Spread onto the row that should be draggable. */
     rowProps: (entry: { id: string; label: string; meal: Meal }) => ({

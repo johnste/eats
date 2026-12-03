@@ -1,4 +1,4 @@
-import { type ComponentType, lazy, Suspense } from 'react';
+import { type ComponentType, lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { UpdatePrompt } from './components/UpdatePrompt.tsx';
 import { TabBar } from './components/TabBar.tsx';
@@ -46,18 +46,33 @@ if (typeof sessionStorage !== 'undefined') {
  * barcode detector's WebAssembly, neither of which should be downloaded
  * before they are needed on a phone connection.
  */
-const Add = lazyRoute(() =>
-  import('./routes/Add.tsx').then((m) => ({ default: m.Add })),
-);
+const loadAdd = () => import('./routes/Add.tsx');
+const loadFoods = () => import('./routes/Foods.tsx');
+const loadTrends = () => import('./routes/Trends.tsx');
+
+/**
+ * Fetched once the first screen has settled, so the first tap on a tab shows
+ * the tab rather than a spinner while its code arrives.
+ */
+function usePreloadedRoutes() {
+  useEffect(() => {
+    const connection = (navigator as { connection?: { saveData?: boolean } })
+      .connection;
+    if (connection?.saveData) return;
+    const timer = setTimeout(() => {
+      // Failing here costs nothing: the tap loads it again, and reports it.
+      for (const load of [loadAdd, loadFoods, loadTrends]) load().catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
+}
+
+const Add = lazyRoute(() => loadAdd().then((m) => ({ default: m.Add })));
 const NewFood = lazyRoute(() =>
   import('./routes/NewFood.tsx').then((m) => ({ default: m.NewFood })),
 );
-const Trends = lazyRoute(() =>
-  import('./routes/Trends.tsx').then((m) => ({ default: m.Trends })),
-);
-const Foods = lazyRoute(() =>
-  import('./routes/Foods.tsx').then((m) => ({ default: m.Foods })),
-);
+const Trends = lazyRoute(() => loadTrends().then((m) => ({ default: m.Trends })));
+const Foods = lazyRoute(() => loadFoods().then((m) => ({ default: m.Foods })));
 const Settings = lazyRoute(() =>
   import('./routes/Settings.tsx').then((m) => ({ default: m.Settings })),
 );
@@ -65,10 +80,8 @@ const Settings = lazyRoute(() =>
 function Shell() {
   useWarmCache(true);
   useBottomInsets();
+  usePreloadedRoutes();
   const { pathname } = useLocation();
-  // Each screen rises in as you arrive at it. Keyed by section rather than
-  // path: stepping between days is still Today, and remounting it would
-  // throw away the swipe and which macro you were reading by.
   const section = pathname.split('/')[1] === 'day' ? '' : pathname.split('/')[1];
 
   return (
@@ -82,22 +95,20 @@ function Shell() {
         }`}
       >
         <Suspense fallback={<Spinner label="" />}>
-          <div key={section} className="animate-rise">
-            <Routes>
-              <Route path="/" element={<Today />} />
-              <Route path="/day/:date" element={<Today />} />
-              <Route path="/add" element={<Add />} />
-              <Route path="/foods/new" element={<NewFood />} />
-              {/* Same form, populated. */}
-              <Route path="/foods/:id/edit" element={<NewFood />} />
-              <Route path="/trends" element={<Trends />} />
-              <Route path="/foods" element={<Foods />} />
-              {/* Weight is a card on Trends now; old links and installs land there. */}
-              <Route path="/weight" element={<Navigate to="/trends" replace />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </div>
+          <Routes>
+            <Route path="/" element={<Today />} />
+            <Route path="/day/:date" element={<Today />} />
+            <Route path="/add" element={<Add />} />
+            <Route path="/foods/new" element={<NewFood />} />
+            {/* Same form, populated. */}
+            <Route path="/foods/:id/edit" element={<NewFood />} />
+            <Route path="/trends" element={<Trends />} />
+            <Route path="/foods" element={<Foods />} />
+            {/* Weight is a card on Trends now; old links and installs land there. */}
+            <Route path="/weight" element={<Navigate to="/trends" replace />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </Suspense>
       </div>
       <TabBar />

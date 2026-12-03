@@ -47,7 +47,7 @@ export function Sheet({
         type="button"
         aria-label="Close"
         onClick={dismiss}
-        className={`absolute inset-0 bg-black/45 backdrop-blur-[2px] ${
+        className={`absolute inset-0 bg-black/55 ${
           leaving ? 'animate-fade-out' : 'animate-fade-in'
         }`}
       />

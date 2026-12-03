@@ -12,11 +12,8 @@ export function Card({
   className?: string;
 }) {
   return (
-    // No fill, no outline, no shadow. A screen of stacked panels reads as
-    // boxes first and content second; spacing and the page's own gutter do
-    // the grouping now, and the rounding is kept for anything that still
-    // sets a background of its own.
-    <section className={cx('rounded-card', className)}>{children}</section>
+    // A fill one step off the page and nothing else: no outline, no shadow.
+    <section className={cx('bg-card rounded-card p-4', className)}>{children}</section>
   );
 }
 
@@ -33,7 +30,7 @@ export function Button({ variant = 'primary', className, ...props }: ButtonProps
         'press min-h-11 rounded-full px-5 text-[15px] font-medium',
         'disabled:opacity-50 disabled:pointer-events-none',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        variant === 'primary' && 'bg-accent text-surface active:brightness-95',
+        variant === 'primary' && 'bg-accent text-surface',
         // Two pixels, not one: at this palette's contrast a hairline outline
         // disappears against the cream.
         variant === 'ghost' && 'text-ink border-line border active:bg-surface',
@@ -69,7 +66,7 @@ export function Disclosure({
   children: ReactNode;
 }) {
   return (
-    <details className="group" open={defaultOpen}>
+    <details className="group bg-card rounded-card px-4" open={defaultOpen}>
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
         <span className="text-ink flex-1 text-[15px] font-semibold">{title}</span>
         {hint && <span className="text-muted nums text-[13px]">{hint}</span>}
@@ -163,15 +160,13 @@ export function Toggle({
       </span>
       <span
         aria-hidden
-        className={`relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors duration-300 ${
+        className={`relative inline-block h-6 w-10 shrink-0 rounded-full ${
           checked ? 'bg-accent' : 'bg-line'
         }`}
       >
-        {/* Springs across, and stretches while your finger is on it, so
-            the switch feels like it has a little give. */}
         <span
-          className={`bg-raised absolute top-0.5 h-5 w-5 rounded-full transition-[left,width] duration-300 ease-(--ease-spring) group-active:w-6 ${
-            checked ? 'left-[1.125rem] group-active:left-[0.875rem]' : 'left-0.5'
+          className={`bg-raised absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform duration-150 ${
+            checked ? 'translate-x-4' : ''
           }`}
         />
       </span>
@@ -254,17 +249,10 @@ export function Field({
 export function Spinner({ label = 'Loading' }: { label?: string }) {
   return (
     <div className="text-faint flex items-center justify-center gap-2 py-10 text-sm">
-      {/* Three outlined columns taking turns, in the line art the charts are
-          drawn in, rather than a generic spinning ring. */}
-      <span aria-hidden className="flex h-4 items-end gap-[3px]">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className="border-accent animate-bob w-1.5 rounded-[1px] border"
-            style={{ animationDelay: `${i * 140}ms` }}
-          />
-        ))}
-      </span>
+      <span
+        aria-hidden
+        className="border-line border-t-accent size-4 animate-spin rounded-full border-2"
+      />
       {label}
     </div>
   );

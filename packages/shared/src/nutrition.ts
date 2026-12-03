@@ -252,12 +252,15 @@ export function addDays(dateKey: string, days: number): string {
   return toDateKey(dt);
 }
 
-/** The meal you are most likely reaching for, by the clock. */
+/**
+ * The meal the clock says it is: breakfast until 10:00, lunch 12:00-13:30,
+ * dinner 17:30-18:30, and anything between or after is a snack.
+ */
 export function guessMeal(now = new Date()): Meal {
-  const h = now.getHours();
-  if (h < 10) return 'breakfast';
-  if (h < 15) return 'lunch';
-  if (h < 21) return 'dinner';
+  const minute = now.getHours() * 60 + now.getMinutes();
+  if (minute < 10 * 60) return 'breakfast';
+  if (minute >= 12 * 60 && minute < 13 * 60 + 30) return 'lunch';
+  if (minute >= 17 * 60 + 30 && minute < 18 * 60 + 30) return 'dinner';
   return 'snack';
 }
 

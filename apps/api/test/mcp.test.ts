@@ -12,6 +12,7 @@ import {
   logArgs,
   moveArgs,
   portionArgs,
+  refusePerPortion,
   searchArgs,
   TOOLS,
 } from '../src/routes/mcp.ts';
@@ -413,5 +414,40 @@ describe('duplicate foods', () => {
     assert.ok(logArgs.safeParse(base).success);
     assert.ok(logArgs.safeParse({ ...base, createNew: true }).success);
     assert.ok(!logArgs.safeParse({ ...base, createNew: 'yes' }).success);
+  });
+});
+
+describe('a whole dish passed off as 100 g', () => {
+  const burger = { name: 'Burger', protein100g: 13, carbs100g: 18, fat100g: 14 };
+  it('takes real per-100g values', () => {
+    assert.equal(refusePerPortion(burger), null);
+    assert.equal(
+      refusePerPortion({ ...burger, portions: [{ label: '1 burger', grams: 443 }] }),
+      null,
+    );
+  });
+  it('refuses a weight in the name', () => {
+    for (const name of ['443 g burger', 'Burger (443g)', 'Burgare 1,5 kg'])
+      assert.match(refusePerPortion({ ...burger, name }) ?? '', /weight/, name);
+  });
+  it('leaves names that only look close', () => {
+    for (const name of [
+      'Quarter pounder',
+      'Bar 20 g protein',
+      '7-grain bread',
+      'Pizza 4 ost',
+    ])
+      assert.equal(refusePerPortion({ ...burger, name }), null, name);
+  });
+  it('refuses more than 100 g of macros in 100 g', () => {
+    assert.match(
+      refusePerPortion({ ...burger, protein100g: 45, carbs100g: 48, fat100g: 55 }) ??
+        '',
+      /impossible/,
+    );
+  });
+  it('refuses a portion that contradicts its label', () => {
+    const portions = [{ label: '443 g burger', grams: 100 }];
+    assert.match(refusePerPortion({ ...burger, portions }) ?? '', /Portion/);
   });
 });

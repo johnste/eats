@@ -1,6 +1,6 @@
 import { useRef, useState, type TouchEvent } from 'react';
 
-/** Past this, releasing commits the move. Also the point the hint reaches full strength. */
+/** Past this, releasing commits the move. */
 const COMMIT_DISTANCE = 70;
 /** Movement before we decide whether this is a horizontal swipe or a scroll. */
 const AXIS_LOCK = 10;
@@ -19,17 +19,9 @@ function damp(distance: number, limit: number): number {
   return Math.sign(distance) * limit * (1 - Math.exp(-Math.abs(distance) / limit));
 }
 
-export type SwipeDirection = 'left' | 'right' | null;
-
+/** What a drag under way would do; changes only a few times in one. */
 export interface SwipeState {
-  /** Current horizontal displacement in px, already damped. */
-  offset: number;
-  /** True while a finger is down and moving horizontally. */
-  dragging: boolean;
-  /** Which way the finger is heading, once the axis has locked. */
-  direction: SwipeDirection;
-  /** 0 to 1: how close this drag is to committing. */
-  progress: number;
+  direction: 'left' | 'right';
   /** Whether releasing now would actually navigate. */
   willCommit: boolean;
 }
@@ -42,15 +34,11 @@ export interface SwipeState {
  * change the date while you were reading it. A direction that cannot be
  * travelled still moves, but only slightly, so the gesture registers as
  * refused rather than ignored.
+ *
+ * The movement is written straight to the element: a finger reports a move
+ * every frame, and rendering the whole day for each one is what made the
+ * swipe stutter. State changes only when the answer does.
  */
-const AT_REST: SwipeState = {
-  offset: 0,
-  dragging: false,
-  direction: null,
-  progress: 0,
-  willCommit: false,
-};
-
 export function useSwipe(handlers: {
   onLeft?: () => void;
   onRight?: () => void;
@@ -62,21 +50,35 @@ export function useSwipe(handlers: {
   const { canLeft = true, canRight = true, enabled = true } = handlers;
   const start = useRef<{ x: number; y: number } | null>(null);
   const axis = useRef<'undecided' | 'horizontal' | 'vertical'>('undecided');
-  const [state, setState] = useState<SwipeState>(AT_REST);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const live = useRef<SwipeState | null>(null);
+  const [state, setState] = useState<SwipeState | null>(null);
+
+  const show = (next: SwipeState | null) => {
+    const now = live.current;
+    live.current = next;
+    if (now?.direction !== next?.direction || now?.willCommit !== next?.willCommit)
+      setState(next);
+  };
 
   const reset = () => {
     const wasDragging = axis.current === 'horizontal';
     axis.current = 'undecided';
     start.current = null;
-    // Only touch state if a horizontal drag actually moved something. A plain
-    // vertical scroll ends with a touchend too, and re-rendering the whole day
-    // on the lift of every flick is a hitch you feel at the end of each one.
     if (!wasDragging) return;
-    setState(AT_REST);
+    const el = ref.current;
+    if (el) {
+      el.style.transition = 'transform 150ms ease-out';
+      // Removed, not zeroed: a transform that stays keeps the whole page in
+      // its own layer.
+      el.style.transform = '';
+    }
+    show(null);
   };
 
   return {
     swipe: state,
+    ref,
     handlers: {
       onTouchStart: (e: TouchEvent) => {
         const touch = e.touches[0];
@@ -102,25 +104,23 @@ export function useSwipe(handlers: {
         // Swiping left moves forward in time, matching the arrow on that side.
         const blocked = dx < 0 ? !canLeft : !canRight;
         const offset = damp(dx, blocked ? MAX_PULL_BLOCKED : MAX_PULL);
-        // Progress tracks the finger, not the damped offset, so the glow keeps
-        // responding after the view has stopped moving.
-        const progress = blocked ? 0 : Math.min(Math.abs(dx) / COMMIT_DISTANCE, 1);
-
-        setState({
-          offset,
-          dragging: true,
+        const el = ref.current;
+        if (el) {
+          el.style.transition = 'none';
+          el.style.transform = `translateX(${offset}px)`;
+        }
+        show({
           direction: dx < 0 ? 'left' : 'right',
-          progress,
           willCommit: !blocked && Math.abs(dx) >= COMMIT_DISTANCE,
         });
       },
 
       onTouchEnd: () => {
-        const { willCommit, direction } = state;
+        const done = live.current;
         reset();
-        if (!willCommit) return;
-        if (direction === 'left') handlers.onLeft?.();
-        else if (direction === 'right') handlers.onRight?.();
+        if (!done?.willCommit) return;
+        if (done.direction === 'left') handlers.onLeft?.();
+        else handlers.onRight?.();
       },
 
       onTouchCancel: reset,

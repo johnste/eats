@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
 import { CameraSheet } from '../components/CameraSheet.tsx';
-import { Button, Card, ErrorNote, Field, Toggle } from '../components/ui.tsx';
+import { Button, ErrorNote, Field, Toggle } from '../components/ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { keys, useBrands } from '../lib/queries.ts';
 
@@ -271,7 +271,7 @@ export function NewFood() {
         </p>
       )}
 
-      <Card className="mb-4">
+      <div className="mb-4">
         <input
           ref={fileRef}
           type="file"
@@ -312,7 +312,7 @@ export function NewFood() {
         )}
 
         {scan && <ScanReport scan={scan} flagged={flagged.size} />}
-      </Card>
+      </div>
 
       <form
         className="space-y-4"

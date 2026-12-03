@@ -239,20 +239,17 @@ describe('date helpers', () => {
 describe('guessMeal', () => {
   const at = (h: number) => new Date(2026, 8, 20, h, 30);
 
-  it('names the meal you are most likely adding to', () => {
-    assert.equal(guessMeal(at(7)), 'breakfast');
-    assert.equal(guessMeal(at(12)), 'lunch');
-    assert.equal(guessMeal(at(18)), 'dinner');
-    assert.equal(guessMeal(at(22)), 'snack');
-  });
-
-  it('puts the boundaries on the later meal', () => {
-    // 10:00 is lunch rather than breakfast, and so on -- a late breakfast is
-    // rarer than an early lunch.
-    assert.equal(guessMeal(new Date(2026, 8, 20, 9, 59)), 'breakfast');
-    assert.equal(guessMeal(new Date(2026, 8, 20, 10, 0)), 'lunch');
-    assert.equal(guessMeal(new Date(2026, 8, 20, 15, 0)), 'dinner');
-    assert.equal(guessMeal(new Date(2026, 8, 20, 21, 0)), 'snack');
+  it('follows the set windows, with snacks between', () => {
+    const at2 = (h: number, m: number) => guessMeal(new Date(2026, 8, 20, h, m));
+    assert.equal(at2(9, 59), 'breakfast');
+    assert.equal(at2(10, 0), 'snack');
+    assert.equal(at2(12, 0), 'lunch');
+    assert.equal(at2(13, 29), 'lunch');
+    assert.equal(at2(13, 30), 'snack');
+    assert.equal(at2(17, 29), 'snack');
+    assert.equal(at2(17, 30), 'dinner');
+    assert.equal(at2(18, 29), 'dinner');
+    assert.equal(at2(18, 30), 'snack');
   });
 
   it('covers every hour of the day', () => {

@@ -5,7 +5,7 @@ import {
   type MyFoodResponse,
 } from '@eats/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useDeferredValue } from 'react';
 import { useNavigate } from 'react-router';
 import { BottomBar, BottomBarSpacer } from '../components/BottomBar.tsx';
 import { DuplicatesCard } from '../components/DuplicatesCard.tsx';
@@ -179,7 +179,8 @@ export function Foods() {
   }, [mine.data]);
 
   const foods = mine.data ?? [];
-  const words = searchWords(query);
+  // The field answers each key at once; the list catches up after it.
+  const words = searchWords(useDeferredValue(query));
   // Remembered as Hidden, but everything since brought back or merged: the
   // list would be empty under a filter that no longer shows, so back to All.
   const remembered = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
@@ -310,7 +311,11 @@ export function Foods() {
           ) : (
             <ul className="divide-line divide-y">
               {shown.map((f) => (
-                <li key={f.id}>
+                // Rows off screen are not laid out or painted.
+                <li
+                  key={f.id}
+                  className="[contain-intrinsic-size:auto_49px] [content-visibility:auto]"
+                >
                   <button
                     type="button"
                     aria-pressed={selected ? selected.has(f.id) : undefined}

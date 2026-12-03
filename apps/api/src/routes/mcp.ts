@@ -222,6 +222,10 @@ export const TOOLS = [
       'For something with no label -- home cooking, a dish out -- a reasoned ' +
       'estimate is fine: set estimated: true, and keep the name plain (no ' +
       '"(estimated)" in it; the app marks estimates itself). ' +
+      'Always log the real weight: for a burger you judge to be 443 g, pass ' +
+      'grams: 443 and values for 100 g of it (whole-burger values / 443 x ' +
+      '100). Never store a whole dish as 100 g, and never put a weight in ' +
+      'the name. ' +
       'A new food is something to log again, so name the food, never the ' +
       'occasion: no counts, refills, add-ons or mixes in the name. Three ' +
       'pieces of Tutti Frutti is "Tutti Frutti" at their weight; a refill of ' +
@@ -230,11 +234,19 @@ export const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        grams: { type: 'number', description: 'Amount eaten, in grams' },
+        grams: {
+          type: 'number',
+          description:
+            'The real weight eaten, in grams, estimated if need be. Never 100 ' +
+            'as a stand-in for "one whole portion".',
+        },
         meal: {
           type: 'string',
           enum: [...MEALS],
-          description: 'Which meal this belongs to',
+          description:
+            'Which meal this belongs to. Unless the user says, by local time: ' +
+            'breakfast until 10:00, lunch 12:00-13:30, dinner 17:30-18:30, ' +
+            'otherwise snack.',
         },
         foodId: {
           type: 'string',
@@ -460,6 +472,49 @@ async function readsHistory(db: Database, userId: string): Promise<boolean> {
   return row?.agentHistory ?? false;
 }
 
+const NAME_WEIGHT =
+  /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gram|grams)\b(?!\s*protein)/i;
+
+const statedGrams = (label: string): number | null => {
+  const m = NAME_WEIGHT.exec(label);
+  if (!m) return null;
+  const n = Number(m[1]!.replace(',', '.'));
+  return m[2]!.toLowerCase() === 'kg' ? n * 1000 : n;
+};
+
+/**
+ * Why a new food can't be right as described, or null. All three catch the
+ * same mistake: a whole dish passed off as 100 g of itself, so a 443 g burger
+ * is logged as 100 g and every later amount of it is wrong.
+ */
+export function refusePerPortion(a: {
+  name: string;
+  protein100g: number;
+  carbs100g: number;
+  fat100g: number;
+  portions?: readonly { label: string; grams: number }[] | undefined;
+}): string | null {
+  const fix =
+    'Pass the real weight eaten as grams, the values for 100 g of it ' +
+    '(whole-dish value / weight x 100), and a plain name. For a whole 443 g ' +
+    'burger: name "Burger", grams 443. Nothing was logged.';
+  if (statedGrams(a.name) !== null)
+    return `A food's name must not contain a weight ("${a.name}"). ${fix}`;
+  // A little over 100 is rounding; more is a whole portion's values.
+  const sum = a.protein100g + a.carbs100g + a.fat100g;
+  if (sum > 105)
+    return (
+      `Those values add up to ${Math.round(sum)} g of protein, carbs and fat in ` +
+      `100 g, which is impossible; they look like a whole portion's. ${fix}`
+    );
+  for (const p of a.portions ?? []) {
+    const said = statedGrams(p.label);
+    if (said !== null && Math.abs(said - p.grams) > 1)
+      return `Portion "${p.label}" is given as ${p.grams} g. ${fix}`;
+  }
+  return null;
+}
+
 /** "~150g (weight estimated)": a guess never reads as a measurement. */
 export const describeGrams = (grams: number, estimated: boolean): string =>
   estimated ? `~${grams}g (weight estimated)` : `${grams}g`;
@@ -539,6 +594,14 @@ async function callTool(
           true,
         );
       }
+      const refusal = refusePerPortion({
+        name: a.name as string,
+        protein100g: a.protein100g as number,
+        carbs100g: a.carbs100g as number,
+        fat100g: a.fat100g as number,
+        portions: a.portions,
+      });
+      if (refusal) return text(refusal, true);
       // Logging by name is how duplicates get made: an agent that skips
       // search_foods invents macros for something already in the database,
       // and a week later there are four Havregryn with four different
@@ -966,6 +1029,13 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
                 'bitar"; the same chocolate again, not "Choklad, påfyllning"; ' +
                 'each kind in a mix as its own entry, not "Blandat godis: ...". ' +
                 'Counts and sizes are grams, and the occasion is the meal.\n\n' +
+                "When the user doesn't name the meal, go by when they ate, in " +
+                'their local time: breakfast until 10:00, lunch 12:00-13:30, ' +
+                'dinner 17:30-18:30, and any other time is snack.\n\n' +
+                'grams is always the real weight eaten, guessed or not. A ' +
+                'burger you put at 443 g is logged as 443 g of "Burger" with ' +
+                'true per-100g values -- never as 100 g of "443 g burger", ' +
+                'where 100 g stands for the whole thing.\n\n' +
                 'When a food has a natural portion -- a slice, a bar, a ' +
                 'glass -- give it with portions when creating the food, or ' +
                 'set_portions later; the app offers portions as shortcuts.\n\n' +
