@@ -56,10 +56,11 @@ export const SEGMENT =
   'text-ink placeholder:text-faint focus:bg-accent-soft/50 min-h-11 bg-transparent focus:outline-none';
 
 /**
- * The plate being put together: each weight on its own row with the food it
- * is going to be, or a gap where one is still to be picked. The active row
- * is where the next food you pick goes; tap any row to send it there
- * instead, which also swaps out a food picked by mistake.
+ * The plate being put together. A weight with its food picked is settled, so
+ * it shrinks to a pill, as many to a line as fit; one still waiting keeps a
+ * row of its own. The active one is where the next food you pick goes; tap
+ * any other to send it there instead, which also swaps out a food picked by
+ * mistake.
  *
  * A row without a food may show a guess, fainter and with a question mark.
  * Tap it and pick something else to overrule it.
@@ -94,8 +95,10 @@ export function WeighList({
     const food = s.food ?? guesses.get(s.id);
     return food ? { ...s, food } : s;
   });
+  const picked = weighIn.slots.filter((s) => s.food);
+  const waiting = weighIn.slots.filter((s) => !s.food);
   const open = filled.filter((s) => !s.food).length;
-  const guessed = weighIn.slots.filter((s) => !s.food && guesses.has(s.id)).length;
+  const guessed = waiting.filter((s) => guesses.has(s.id)).length;
 
   // What the list said when the button went down. Leaving the weights field
   // finishes a half-typed number, and a fresh guess can land at any moment;
@@ -104,65 +107,105 @@ export function WeighList({
   const pressed = useRef<string | null>(null);
   return (
     <div className="space-y-2">
-      <ul
-        aria-label="Weighed, not added yet"
-        className="divide-line max-h-[35vh] divide-y overflow-y-auto"
-      >
-        {weighIn.slots.map((s) => {
-          const active = nextId === s.id;
-          const guess = s.food ? undefined : guesses.get(s.id);
-          return (
-            <li
-              key={s.id}
-              className={`flex items-center rounded-lg ${active ? 'bg-accent-soft' : ''}`}
-            >
-              <button
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  weighIn.activate(s.id);
-                  // Choosing where the next food goes is choosing to go and
-                  // find it.
-                  onNext();
-                }}
-                className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-2 text-left text-sm"
-              >
-                <span
-                  className={`nums w-14 shrink-0 text-right font-medium ${
-                    active ? 'text-accent' : 'text-ink'
+      <div className="max-h-[35vh] space-y-2 overflow-y-auto">
+        {picked.length > 0 && (
+          <ul aria-label="Picked, not added yet" className="flex flex-wrap gap-1.5">
+            {picked.map((s) => {
+              const active = nextId === s.id;
+              return (
+                <li
+                  key={s.id}
+                  className={`flex max-w-full min-w-0 items-center rounded-full border text-[13px] ${
+                    active ? 'border-accent bg-accent-soft' : 'border-line'
                   }`}
                 >
-                  {round(s.grams)} g
-                </span>
-                {s.food ? (
-                  <span className="text-ink truncate">
-                    {s.food.name}
-                    <EstimatedMark show={s.food.estimated} />
-                  </span>
-                ) : guess ? (
-                  <span className="text-muted truncate italic">
-                    {guess.name}
-                    <EstimatedMark show={guess.estimated} />?
-                    <span className="sr-only"> (a guess)</span>
-                  </span>
-                ) : (
-                  <span className={active ? 'text-accent' : 'text-faint'}>
-                    {active ? 'Pick a food…' : 'No food yet'}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                aria-label={`Remove ${round(s.grams)} g${s.food ? ` of ${s.food.name}` : ''}`}
-                onClick={() => weighIn.removeSlot(s.id)}
-                className="text-muted grid size-11 shrink-0 place-items-center text-[15px] leading-none"
-              >
-                ×
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    title={s.food?.name}
+                    onClick={() => {
+                      weighIn.activate(s.id);
+                      onNext();
+                    }}
+                    className="flex min-h-9 min-w-0 items-center gap-1.5 pl-3"
+                  >
+                    <span
+                      className={`nums shrink-0 font-medium ${
+                        active ? 'text-accent' : 'text-ink'
+                      }`}
+                    >
+                      {round(s.grams)} g
+                    </span>
+                    <span className="text-muted max-w-24 truncate">{s.food?.name}</span>
+                    <EstimatedMark show={s.food?.estimated ?? false} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${round(s.grams)} g of ${s.food?.name}`}
+                    onClick={() => weighIn.removeSlot(s.id)}
+                    className="text-muted grid size-9 shrink-0 place-items-center text-[15px] leading-none"
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {waiting.length > 0 && (
+          <ul aria-label="Weighed, waiting for a food" className="divide-line divide-y">
+            {waiting.map((s) => {
+              const active = nextId === s.id;
+              const guess = guesses.get(s.id);
+              return (
+                <li
+                  key={s.id}
+                  className={`flex items-center rounded-lg ${active ? 'bg-accent-soft' : ''}`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      weighIn.activate(s.id);
+                      // Choosing where the next food goes is choosing to go and
+                      // find it.
+                      onNext();
+                    }}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-2 text-left text-sm"
+                  >
+                    <span
+                      className={`nums w-14 shrink-0 text-right font-medium ${
+                        active ? 'text-accent' : 'text-ink'
+                      }`}
+                    >
+                      {round(s.grams)} g
+                    </span>
+                    {guess ? (
+                      <span className="text-muted truncate italic">
+                        {guess.name}
+                        <EstimatedMark show={guess.estimated} />?
+                        <span className="sr-only"> (a guess)</span>
+                      </span>
+                    ) : (
+                      <span className={active ? 'text-accent' : 'text-faint'}>
+                        {active ? 'Pick a food…' : 'No food yet'}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${round(s.grams)} g`}
+                    onClick={() => weighIn.removeSlot(s.id)}
+                    className="text-muted grid size-11 shrink-0 place-items-center text-[15px] leading-none"
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
       <Button
         className="w-full"
         disabled={open > 0 || pending || (guessed > 0 && settling)}
