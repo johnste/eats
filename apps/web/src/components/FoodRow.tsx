@@ -1,4 +1,4 @@
-import { EstimatedMark } from './ui.tsx';
+import { StatusIcon } from './ui.tsx';
 
 /**
  * One food in a list, here and on Foods: one line, name then brand, cut short
@@ -14,17 +14,27 @@ export function FoodName({
   name,
   brand,
   estimated = false,
+  shared = false,
+  hidden = false,
 }: {
   name: string;
   brand: string | null;
   estimated?: boolean;
+  /** Set where they matter: on Foods, not where you are picking one to eat. */
+  shared?: boolean;
+  hidden?: boolean;
 }) {
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
-      <span className="text-ink truncate">
-        {name}
-        <EstimatedMark show={estimated} />
-      </span>
+      <span className="text-ink truncate">{name}</span>
+      {/* Outside the name, so a long one cut short keeps its marks. */}
+      {(estimated || shared || hidden) && (
+        <span className="flex shrink-0 gap-1 self-center">
+          {estimated && <StatusIcon status="estimated" />}
+          {shared && <StatusIcon status="shared" />}
+          {hidden && <StatusIcon status="hidden" />}
+        </span>
+      )}
       {brand && <span className="text-faint min-w-0 shrink-[2] truncate">{brand}</span>}
     </span>
   );

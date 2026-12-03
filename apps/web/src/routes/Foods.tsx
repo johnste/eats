@@ -11,7 +11,7 @@ import { BottomBar, BottomBarSpacer } from '../components/BottomBar.tsx';
 import { DuplicatesCard } from '../components/DuplicatesCard.tsx';
 import { FoodName, ROW } from '../components/FoodRow.tsx';
 import { Sheet } from '../components/Sheet.tsx';
-import { Button, Empty, ErrorNote, Spinner } from '../components/ui.tsx';
+import { Button, Empty, ErrorNote, Spinner, StatusIcon } from '../components/ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { keys } from '../lib/queries.ts';
 
@@ -272,8 +272,8 @@ export function Foods() {
                       : 'border-line text-muted'
                   }`}
                 >
-                  {(f.key === 'shared' || f.key === 'hidden') && (
-                    <StatusIcon status={f.key} />
+                  {f.key !== 'all' && f.key !== 'unused' && (
+                    <StatusIcon status={f.key} decorative />
                   )}
                   {f.label} <span className="nums opacity-70">{count}</span>
                 </button>
@@ -367,17 +367,15 @@ export function Foods() {
                     className={`${ROW} gap-3`}
                   >
                     {selected && <Tick on={selected.has(f.id)} />}
-                    <FoodName name={f.name} brand={f.brand} estimated={f.estimated} />
-                    {(isShared(f) || f.hidden) && (
-                      <span className="text-faint ml-auto flex shrink-0 gap-1.5">
-                        {f.hidden && <StatusIcon status="hidden" labelled />}
-                        {isShared(f) && <StatusIcon status="shared" labelled />}
-                      </span>
-                    )}
+                    <FoodName
+                      name={f.name}
+                      brand={f.brand}
+                      estimated={f.estimated}
+                      shared={isShared(f)}
+                      hidden={f.hidden}
+                    />
                     {f.entries > 0 && (
-                      <span
-                        className={`text-faint nums shrink-0 text-[13px] ${isShared(f) || f.hidden ? '' : 'ml-auto'}`}
-                      >
+                      <span className="text-faint nums ml-auto shrink-0 text-[13px]">
                         <span aria-hidden>{f.entries}×</span>
                         <span className="sr-only">
                           , logged {f.entries === 1 ? 'once' : `${f.entries} times`}
@@ -423,46 +421,6 @@ export function Foods() {
         />
       )}
     </>
-  );
-}
-
-const STATUS = {
-  // Books on a shelf: from a library everyone here uses.
-  shared: {
-    label: 'Shared',
-    d: 'M4 4v16M9 4v16M13.5 4.5l5 15M2.5 20h19',
-  },
-  // An eye, struck through.
-  hidden: {
-    label: 'Hidden',
-    d: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 4l16 16',
-  },
-} as const;
-
-/** The same icon on a row and on the filter that names it. */
-function StatusIcon({
-  status,
-  labelled = false,
-}: {
-  status: keyof typeof STATUS;
-  /** Says what it means; off beside its own name. */
-  labelled?: boolean;
-}) {
-  const { label, d } = STATUS[status];
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-4 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...(labelled ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
-    >
-      {labelled && <title>{label}</title>}
-      <path d={d} />
-    </svg>
   );
 }
 

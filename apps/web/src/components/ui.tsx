@@ -98,20 +98,66 @@ export function Disclosure({
  * rather than checked, which is what this actually means, and the whole row
  * is the target so there is no small knob to hit.
  */
+const STATUS = {
+  // The asterisk it has always been, drawn.
+  estimated: {
+    label: 'Estimated',
+    color: 'text-estimated',
+    d: 'M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16',
+  },
+  // Books on a shelf: from a library everyone here uses.
+  shared: {
+    label: 'Shared',
+    color: 'text-shared',
+    d: 'M4 4v16M9 4v16M13.5 4.5l5 15M2.5 20h19',
+  },
+  // An eye, struck through.
+  hidden: {
+    label: 'Hidden',
+    color: 'text-hidden',
+    d: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 4l16 16',
+  },
+} as const;
+
+export type Status = keyof typeof STATUS;
+
+/** What a food is marked as: the same icon by its name and on its filter. */
+export function StatusIcon({
+  status,
+  decorative = false,
+  className = 'size-3.5',
+}: {
+  status: Status;
+  /** Beside its own name, which already says it. */
+  decorative?: boolean;
+  className?: string;
+}) {
+  const { label, color, d } = STATUS[status];
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`inline-block shrink-0 ${color} ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
+    >
+      {!decorative && <title>{label}</title>}
+      <path d={d} />
+    </svg>
+  );
+}
+
 /**
  * Beside the name of a food whose numbers are a guess rather than read off a
- * label. One accent-coloured character, so it marks the name without
- * crowding it; screen readers hear "estimated" instead of "star".
+ * label.
  */
 export function EstimatedMark({ show = true }: { show?: boolean }) {
   if (!show) return null;
   return (
-    <>
-      <span aria-hidden className="text-accent ml-0.5 font-semibold">
-        *
-      </span>
-      <span className="sr-only"> (estimated)</span>
-    </>
+    <StatusIcon status="estimated" className="ml-1 size-[0.85em] align-[-0.06em]" />
   );
 }
 

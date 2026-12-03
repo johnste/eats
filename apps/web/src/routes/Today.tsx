@@ -345,8 +345,8 @@ export function Today() {
                               }}
                               className="min-h-11 min-w-0 flex-1 py-1 text-left select-none"
                             >
-                              <span className="text-ink block truncate text-[13px] leading-tight">
-                                {entry.food.name}
+                              <span className="text-ink flex items-center text-[13px] leading-tight">
+                                <span className="truncate">{entry.food.name}</span>
                                 <EstimatedMark show={entry.food.estimated} />
                               </span>
                               <span className="text-faint nums block truncate text-[11px]">
