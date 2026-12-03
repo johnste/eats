@@ -215,8 +215,8 @@ export const TOOLS = [
       'describe a food not in the database by giving name plus all four per-100g ' +
       'values (kcal100g, protein100g, carbs100g, fat100g) — a new food is then ' +
       'created and logged. Amount is always in grams; when you judged it ' +
-      'yourself, as from a photo, set gramsEstimated: true. That is about the ' +
-      'weight, and estimated is about the per-100g values: set either, both ' +
+      'yourself, from a photo or from words like "a big restaurant burger", ' +
+      'set gramsEstimated: true. That is about the weight, and estimated is about the per-100g values: set either, both ' +
       'or neither. Only give macros you are ' +
       'confident about; ask the user rather than guessing at a packet you cannot see. ' +
       'For something with no label -- home cooking, a dish out -- a reasoned ' +
@@ -264,8 +264,8 @@ export const TOOLS = [
         gramsEstimated: {
           type: 'boolean',
           description:
-            'True if the weight is a guess -- judged from a photo, or a ' +
-            'description like "a bowl of". False or left out when the user ' +
+            'True if the weight is a guess -- judged from a photo, or from a ' +
+            'description like "a bowl of" or "a big burger". False or left out when the user ' +
             'gave grams, or a counted portion of known weight.',
         },
         portions: {
@@ -970,9 +970,10 @@ export const mcpRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
                 'glass -- give it with portions when creating the food, or ' +
                 'set_portions later; the app offers portions as shortcuts.\n\n' +
                 'There are two kinds of guess, marked separately. ' +
-                'gramsEstimated: you judged the weight, as from a photo. ' +
-                'estimated: you judged the per-100g values of a new food. A ' +
-                'photo of a known food is usually only the first.\n\n' +
+                'gramsEstimated: you judged the weight, from a photo or a ' +
+                'description. estimated: you judged the per-100g values of a ' +
+                'new food. A photo of a known food is usually only the first; ' +
+                '"a big restaurant burger" with no match is usually both.\n\n' +
                 'Only today and yesterday can be changed. Earlier days can be ' +
                 'read with get_day and get_days when the user asks about ' +
                 'them, if they have allowed it in Settings.',
