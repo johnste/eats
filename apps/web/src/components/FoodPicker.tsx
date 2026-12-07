@@ -412,6 +412,8 @@ function SearchResults({
   const candidates = off.data?.off ?? [];
   const offUnavailable = off.isError || off.data?.offUnavailable;
 
+  const kept = local.filter((f) => !f.oneOff);
+  const dishes = local.filter((f) => f.oneOff);
   const nothing = local.length === 0 && candidates.length === 0;
   if (nothing)
     return (
@@ -438,10 +440,19 @@ function SearchResults({
 
   return (
     <div className="space-y-5">
-      {local.length > 0 && (
+      {kept.length > 0 && (
         <section>
           <h2 className="text-muted mb-2 text-[13px] font-medium">Your foods</h2>
-          <FoodList foods={local} onPick={onPickLocal} />
+          <FoodList foods={kept} onPick={onPickLocal} />
+        </section>
+      )}
+      {/* Only ever when nothing kept matched: the server sends them then. */}
+      {dishes.length > 0 && (
+        <section>
+          <h2 className="text-muted mb-2 text-[13px] font-medium">
+            Dishes you logged once
+          </h2>
+          <FoodList foods={dishes} onPick={onPickLocal} />
         </section>
       )}
       {candidates.length > 0 && (
@@ -488,7 +499,12 @@ function FoodList({
         return (
           <li key={f.id}>
             <button type="button" onClick={() => onPick(f)} className={`${ROW} gap-3`}>
-              <FoodName name={f.name} brand={f.brand} estimated={f.estimated} />
+              <FoodName
+                name={f.name}
+                brand={f.brand}
+                estimated={f.estimated}
+                oneOff={f.oneOff}
+              />
               {usual !== null && (
                 <span className="text-faint nums ml-auto shrink-0 text-[13px]">
                   ~{round(usual)} g
@@ -520,7 +536,12 @@ function QuantitySheet({
   // slice, one tub, one scoop -- so offer that. 100 g is the fallback for
   // foods that have no portion worth naming.
   const [grams, setGrams] = useState(
-    food.servings[0] ? String(round(food.servings[0].grams)) : '100',
+    food.servings[0]
+      ? String(round(food.servings[0].grams))
+      : // A dish has no portions, but it has the weight it was logged at.
+        food.oneOff && food.usualGrams
+        ? String(round(food.usualGrams))
+        : '100',
   );
   /**
    * The portion being counted, and how many of it -- two biscuits, three

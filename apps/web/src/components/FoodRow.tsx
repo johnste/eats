@@ -16,6 +16,7 @@ export function FoodName({
   estimated = false,
   shared = false,
   hidden = false,
+  oneOff = false,
 }: {
   name: string;
   brand: string | null;
@@ -23,13 +24,15 @@ export function FoodName({
   /** Set where they matter: on Foods, not where you are picking one to eat. */
   shared?: boolean;
   hidden?: boolean;
+  oneOff?: boolean;
 }) {
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
       <span className="text-ink truncate">{name}</span>
       {/* Outside the name, so a long one cut short keeps its marks. */}
-      {(estimated || shared || hidden) && (
+      {(estimated || shared || hidden || oneOff) && (
         <span className="flex shrink-0 gap-1 self-center">
+          {oneOff && <StatusIcon status="oneOff" />}
           {estimated && <StatusIcon status="estimated" />}
           {shared && <StatusIcon status="shared" />}
           {hidden && <StatusIcon status="hidden" />}

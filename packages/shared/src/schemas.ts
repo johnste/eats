@@ -105,6 +105,8 @@ export const foodResponse = macrosPer100g.extend({
   barcode: z.string().nullable(),
   /** The values are a guess, not read off a label; shown as a mark. */
   estimated: z.boolean(),
+  /** A dish logged once; only offered when nothing kept matches. */
+  oneOff: z.boolean().optional(),
   servings: z.array(servingInput.extend({ id: z.string() })),
   /**
    * How much of this you usually log: the median of your last few entries.

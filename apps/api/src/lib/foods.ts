@@ -33,6 +33,7 @@ export function toFoodResponse(
     brand: food.brand,
     barcode: food.barcode,
     estimated: food.estimated,
+    oneOff: food.oneOff,
     kcal100g: food.kcal100g,
     protein100g: food.protein100g,
     carbs100g: food.carbs100g,
@@ -498,6 +499,11 @@ export async function searchLocal(
   sources: Pick<FoodSources, 'useOff' | 'useSlv'> = { useOff: true, useSlv: true },
   /** Hidden foods too: for checking whether a food already exists. */
   includeHidden = false,
+  /**
+   * Only the dishes this user logged once, instead of kept foods. Pass
+   * includeHidden with it: being a one-off is one of the ways to be hidden.
+   */
+  oneOffs = false,
 ): Promise<FoodRow[]> {
   const words = searchWords(query);
   if (words.length === 0) return [];
@@ -518,7 +524,9 @@ export async function searchLocal(
       and(
         // Even with hidden foods included: a dish logged once is not a food that
         // already exists.
-        eq(foods.oneOff, false),
+        oneOffs
+          ? and(eq(foods.oneOff, true), eq(foods.createdBy, userId))
+          : eq(foods.oneOff, false),
         ...words.map((w) => ilike(haystack, `%${like(w)}%`)),
         ...(includeHidden ? [] : [visibleTo(userId)]),
         // Your own foods always, plus whichever shared sources are switched

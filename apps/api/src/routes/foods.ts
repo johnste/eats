@@ -77,7 +77,22 @@ export const foodRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
 
       const sources = await foodSources(db, user.id);
       const localRows = await searchLocal(db, user.id, q, limit, sources);
-      const local = part === 'off' ? [] : await forPicking(db, user.id, localRows);
+      // Nothing kept matches: the dishes you logged once might. The same dish
+      // logged three times is offered once, the latest.
+      const dishes =
+        part !== 'off' && localRows.length === 0
+          ? (await searchLocal(db, user.id, q, 50, sources, true, true))
+              .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+              .filter(
+                (f, i, all) =>
+                  all.findIndex(
+                    (g) => g.name.toLowerCase() === f.name.toLowerCase(),
+                  ) === i,
+              )
+              .slice(0, limit)
+          : [];
+      const local =
+        part === 'off' ? [] : await forPicking(db, user.id, [...localRows, ...dishes]);
       if (part === 'local') return { local, off: [], offUnavailable: false };
 
       // Don't offer a remote result we already hold locally.
