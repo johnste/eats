@@ -70,11 +70,19 @@ function isArriving(date: string, ids: string[], id: string) {
   return at !== undefined && Date.now() - at < ARRIVAL_MS;
 }
 
-function loadCollapsed(): Meal[] {
+/**
+ * Sections folded shut, by key: a meal's name, or for a snack the key of its
+ * sitting ("snack-<first entry's id>").
+ */
+function loadCollapsed(): string[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
     return Array.isArray(parsed)
-      ? parsed.filter((m): m is Meal => MEALS.includes(m as Meal))
+      ? parsed.filter(
+          (m): m is string =>
+            MEALS.includes(m as Meal) ||
+            (typeof m === 'string' && m.startsWith('snack-')),
+        )
       : [];
   } catch {
     // Unavailable or corrupt. Not worth failing a screen over.
@@ -183,13 +191,19 @@ export function Today() {
   // Removed, and sliding out; the delete is sent once it has gone.
   const [leaving, setLeaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<LogEntryResponse | null>(null);
-  const [collapsed, setCollapsed] = useState<Meal[]>(loadCollapsed);
+  const [collapsed, setCollapsed] = useState<string[]>(loadCollapsed);
 
-  const setFolded = (meal: Meal, folded: boolean) =>
+  const setFolded = (key: string, folded: boolean) =>
     setCollapsed((prev) => {
+      const rest = prev.filter((m) => m !== key);
+      // Each snack is a key of its own, so only the latest are kept: a
+      // sitting from last month folded is not a preference worth storing.
       const next = folded
-        ? [...new Set([...prev, meal])]
-        : prev.filter((m) => m !== meal);
+        ? [
+            ...rest.filter((m) => !m.startsWith('snack-')).concat(key),
+            ...rest.filter((m) => m.startsWith('snack-')).slice(-49),
+          ]
+        : rest;
       try {
         localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
       } catch {
@@ -303,11 +317,8 @@ export function Today() {
                   fatG: entries.reduce((a, e) => a + e.fatG, 0),
                 };
 
-                // Snacks fold only while they are one section; several short ones are
-                // never worth folding.
-                const foldable =
-                  entries.length > 0 && (meal !== 'snack' || key === meal);
-                const folded = foldable && collapsed.includes(meal);
+                const foldable = entries.length > 0;
+                const folded = foldable && collapsed.includes(key);
 
                 const targeted = drag.state !== null && drag.state.over === meal;
 
@@ -328,7 +339,7 @@ export function Today() {
                       <h2 className="shrink-0 text-sm font-semibold">
                         <button
                           type="button"
-                          onClick={() => setFolded(meal, !folded)}
+                          onClick={() => setFolded(key, !folded)}
                           disabled={!foldable}
                           aria-expanded={foldable ? !folded : undefined}
                           aria-controls={`${key}-entries`}
@@ -376,7 +387,7 @@ export function Today() {
                           onClick={() => {
                             // Unfolded, so what you add is in view when
                             // you come back to it.
-                            setFolded(meal, false);
+                            setFolded(key, false);
                             navigate(
                               `/add?date=${date}&meal=${meal}&focus=${Date.now()}`,
                             );
