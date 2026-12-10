@@ -82,6 +82,76 @@ function loadCollapsed(): Meal[] {
   }
 }
 
+/** Where breakfast, lunch and dinner sit, in minutes into the day. */
+const MEAL_AT: Record<Exclude<Meal, 'snack'>, number> = {
+  breakfast: 0,
+  lunch: 12 * 60,
+  dinner: 17 * 60 + 30,
+};
+
+interface DaySection {
+  key: string;
+  meal: Meal;
+  entries: LogEntryResponse[];
+  /** "10:30" for a snack placed by when it was logged; null for the rest. */
+  time: string | null;
+}
+
+/**
+ * The day in the order it was eaten. Breakfast, lunch and dinner keep their
+ * places; each snack -- whatever was logged within 15 minutes of each other
+ * -- goes between them at the time it was logged, so the afternoon biscuit
+ * sits between lunch and dinner rather than after everything.
+ *
+ * A snack logged on another day, filling this one in afterwards, has no time
+ * that means anything here, so it goes at the end as before.
+ */
+function daySections(
+  meals: Partial<Record<Meal, LogEntryResponse[]>>,
+  date: string,
+): DaySection[] {
+  const placed: (DaySection & { at: number })[] = (
+    ['breakfast', 'lunch', 'dinner'] as const
+  ).map((meal) => ({
+    key: meal,
+    meal,
+    entries: meals[meal] ?? [],
+    time: null,
+    at: MEAL_AT[meal],
+  }));
+  const snacks = sittings(meals.snack ?? []);
+  if (snacks.length === 0)
+    placed.push({ key: 'snack', meal: 'snack', entries: [], time: null, at: 24 * 60 });
+  else if (
+    snacks.length === 1 &&
+    toDateKey(new Date(snacks[0]![0]!.createdAt)) !== date
+  )
+    // Filled in afterwards: no time to place it by, and one section is Snacks.
+    placed.push({
+      key: 'snack',
+      meal: 'snack',
+      entries: snacks[0]!,
+      time: null,
+      at: 24 * 60,
+    });
+  else
+    for (const group of snacks) {
+      const logged = new Date(group[0]!.createdAt);
+      const today = toDateKey(logged) === date;
+      placed.push({
+        key: `snack-${group[0]!.id}`,
+        meal: 'snack',
+        entries: group,
+        time: today
+          ? logged.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : null,
+        at: today ? logged.getHours() * 60 + logged.getMinutes() : 24 * 60,
+      });
+    }
+  // Stable, so a snack logged at exactly lunch's time comes after lunch.
+  return placed.sort((a, b) => a.at - b.at);
+}
+
 export function Today() {
   const params = useParams<{ date?: string }>();
   const navigate = useNavigate();
@@ -217,8 +287,7 @@ export function Today() {
             </Card>
 
             <Card className="!py-0">
-              {(Object.keys(MEAL_LABELS) as Meal[]).map((meal) => {
-                const entries = day.data.meals[meal] ?? [];
+              {daySections(day.data.meals, date).map(({ key, meal, entries, time }) => {
                 const meta = MACRO_META[focus];
                 // Summed from the entries' own snapshots, so a meal total always
                 // equals the numbers listed beneath it.
@@ -232,29 +301,18 @@ export function Today() {
                   fatG: entries.reduce((a, e) => a + e.fatG, 0),
                 };
 
-                // Snacks are spread over the day, so which were eaten together
-                // is worth seeing; the other meals are one sitting anyway.
-                const sitting = new Map<string, { joined: boolean; gap: boolean }>();
-                if (meal === 'snack') {
-                  const groups = sittings(entries);
-                  groups.forEach((group, g) =>
-                    group.forEach((e, i) =>
-                      sitting.set(e.id, {
-                        joined: group.length > 1,
-                        gap: g > 0 && i === 0,
-                      }),
-                    ),
-                  );
-                }
-
-                const folded = collapsed.includes(meal) && entries.length > 0;
+                // Snacks fold only while they are one section; several short ones are
+                // never worth folding.
+                const foldable =
+                  entries.length > 0 && (meal !== 'snack' || key === meal);
+                const folded = foldable && collapsed.includes(meal);
 
                 const targeted = drag.state !== null && drag.state.over === meal;
 
                 return (
                   <section
-                    key={meal}
-                    ref={drag.register(meal)}
+                    key={key}
+                    ref={drag.register(key, meal)}
                     // Bleeds into the gutter so the drop highlight reads as
                     // a region rather than a stripe behind the text.
                     className={`-mx-3 rounded-2xl px-3 py-3 ${
@@ -269,13 +327,18 @@ export function Today() {
                         <button
                           type="button"
                           onClick={() => setFolded(meal, !folded)}
-                          disabled={entries.length === 0}
-                          aria-expanded={entries.length > 0 ? !folded : undefined}
-                          aria-controls={`${meal}-entries`}
+                          disabled={!foldable}
+                          aria-expanded={foldable ? !folded : undefined}
+                          aria-controls={`${key}-entries`}
                           className="text-ink flex min-h-11 min-w-11 items-center gap-1 py-2"
                         >
-                          {MEAL_LABELS[meal]}
-                          {entries.length > 0 && (
+                          {time === null ? MEAL_LABELS[meal] : 'Snack'}
+                          {time && (
+                            <span className="figure text-faint ml-1 text-[11px] font-normal">
+                              {time}
+                            </span>
+                          )}
+                          {foldable && (
                             <svg
                               viewBox="0 0 24 24"
                               className={`text-faint size-3 ${
@@ -324,10 +387,7 @@ export function Today() {
                     </div>
 
                     {entries.length > 0 && !folded && (
-                      <ul
-                        id={`${meal}-entries`}
-                        className={`mt-1.5 ${meal === 'snack' ? '' : 'space-y-0.5'}`}
-                      >
+                      <ul id={`${key}-entries`} className="mt-1.5 space-y-0.5">
                         {entries.map((entry) => (
                           <li
                             key={entry.id}
@@ -340,13 +400,7 @@ export function Today() {
                                 remove.mutate(entry.id);
                               }
                             }}
-                            className={`group relative -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 ${
-                              // A rule down the side of each group, unbroken
-                              // across the rows in it.
-                              sitting.get(entry.id)?.joined
-                                ? 'before:bg-faint/60 before:absolute before:inset-y-0 before:left-0 before:w-0.5'
-                                : ''
-                            } ${sitting.get(entry.id)?.gap ? 'mt-2.5' : ''} ${
+                            className={`group -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 ${
                               drag.state?.entryId === entry.id ? 'opacity-40' : ''
                             } ${
                               leaving === entry.id

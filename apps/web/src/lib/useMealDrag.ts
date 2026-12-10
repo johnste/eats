@@ -34,7 +34,8 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
   // effects in a state updater -- those run twice under StrictMode, and
   // dropping an entry twice would move it and then move it again.
   const live = useRef<MealDragState | null>(null);
-  const sections = useRef(new Map<Meal, HTMLElement>());
+  // By section rather than by meal: snacks are several sections, one a sitting.
+  const sections = useRef(new Map<string, { meal: Meal; el: HTMLElement }>());
   const dragged = useRef(false);
   // Where the finger is, and the label under it. Moved directly rather than
   // through state, so a drag does not render the whole day every frame.
@@ -68,16 +69,16 @@ export function useMealDrag(onDrop: (entryId: string, meal: Meal) => void) {
   }, []);
 
   const register = useCallback(
-    (meal: Meal) => (el: HTMLElement | null) => {
-      if (el) sections.current.set(meal, el);
-      else sections.current.delete(meal);
+    (key: string, meal: Meal) => (el: HTMLElement | null) => {
+      if (el) sections.current.set(key, { meal, el });
+      else sections.current.delete(key);
     },
     [],
   );
 
   /** Measured live: the page can scroll under the finger while dragging. */
   const mealAt = (y: number): Meal | null => {
-    for (const [meal, el] of sections.current) {
+    for (const { meal, el } of sections.current.values()) {
       const r = el.getBoundingClientRect();
       if (y >= r.top && y <= r.bottom) return meal;
     }
