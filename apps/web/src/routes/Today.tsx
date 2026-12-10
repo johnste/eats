@@ -143,7 +143,7 @@ function daySections(
         meal: 'snack',
         entries: group,
         time: today
-          ? logged.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          ? `${String(logged.getHours()).padStart(2, '0')}:${String(logged.getMinutes()).padStart(2, '0')}`
           : null,
         at: today ? logged.getHours() * 60 + logged.getMinutes() : 24 * 60,
       });
@@ -286,7 +286,9 @@ export function Today() {
               />
             </Card>
 
-            <Card className="!py-0">
+            {/* Each meal and snack a panel of its own, so where one ends and
+                the next begins is never in doubt. */}
+            <div className="space-y-2">
               {daySections(day.data.meals, date).map(({ key, meal, entries, time }) => {
                 const meta = MACRO_META[focus];
                 // Summed from the entries' own snapshots, so a meal total always
@@ -313,10 +315,10 @@ export function Today() {
                   <section
                     key={key}
                     ref={drag.register(key, meal)}
-                    // Bleeds into the gutter so the drop highlight reads as
-                    // a region rather than a stripe behind the text.
-                    className={`-mx-3 rounded-2xl px-3 py-3 ${
-                      targeted && drag.state?.from !== meal ? 'bg-accent-soft' : ''
+                    className={`rounded-card px-4 py-2 ${
+                      targeted && drag.state?.from !== meal
+                        ? 'bg-accent-soft'
+                        : 'bg-card'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -518,7 +520,7 @@ export function Today() {
                   </section>
                 );
               })}
-            </Card>
+            </div>
 
             {day.data.totals.kcal === 0 && !day.data.goal && (
               <Empty title="No goal set yet">
