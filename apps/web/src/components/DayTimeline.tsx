@@ -99,17 +99,17 @@ export function DayTimeline({
   const shown = buckets.find((b) => b.start === picked) ?? null;
 
   return (
-    <div className="mt-2">
+    <div className="mt-1">
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="text-muted flex min-h-9 items-center gap-1 text-[12px]"
+        className="text-faint -my-1 flex min-h-8 items-center gap-0.5 py-1 text-[10px] opacity-70"
       >
         Over the day
         <svg
           viewBox="0 0 24 24"
-          className={`text-faint size-3 ${open ? 'rotate-180' : ''}`}
+          className={`size-2.5 ${open ? 'rotate-180' : ''}`}
           fill="none"
           stroke="currentColor"
           strokeWidth="2.5"
