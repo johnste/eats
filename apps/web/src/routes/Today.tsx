@@ -198,6 +198,10 @@ export function Today() {
     ? Object.values(day.data.meals).flatMap((list) => list?.map((e) => e.id) ?? [])
     : [];
 
+  // Every snack's + does the same: a snack is placed by when it is logged,
+  // so there is no gap to choose.
+  const addSnack = () => navigate(`/add?date=${date}&meal=snack&focus=${Date.now()}`);
+
   const go = (delta: number) => {
     // Nothing to log in the future, so forward stops at today.
     if (delta > 0 && date >= today) return;
@@ -321,51 +325,54 @@ export function Today() {
                       ref={drag.register(key, meal)}
                       className={`rounded-card px-2 ${targeted ? 'bg-accent-soft' : ''}`}
                     >
-                      <h2>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenSnacks((prev) =>
-                              open ? prev.filter((k) => k !== key) : [...prev, key],
-                            )
-                          }
-                          aria-expanded={open}
-                          aria-controls={`${key}-entries`}
-                          className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
-                        >
-                          <span className="bg-line h-px w-3 shrink-0" aria-hidden />
-                          <span className="text-muted shrink-0 font-medium">
-                            {time === null ? 'Snacks' : 'Snack'}
-                          </span>
-                          {time && (
-                            <span className="figure text-faint shrink-0 text-[11px]">
-                              {time}
+                      <div className="flex items-center">
+                        <h2 className="min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenSnacks((prev) =>
+                                open ? prev.filter((k) => k !== key) : [...prev, key],
+                              )
+                            }
+                            aria-expanded={open}
+                            aria-controls={`${key}-entries`}
+                            className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
+                          >
+                            <span className="bg-line h-px w-3 shrink-0" aria-hidden />
+                            <span className="text-muted shrink-0 font-medium">
+                              {time === null ? 'Snacks' : 'Snack'}
                             </span>
-                          )}
-                          {/* What was in it, so it often need not be opened. */}
-                          <span className="text-faint min-w-0 flex-1 truncate">
-                            {open ? '' : entries.map((e) => e.food.name).join(', ')}
-                          </span>
-                          <span
-                            className="figure shrink-0 text-xs"
-                            style={{ color: meta.color }}
-                          >
-                            {total} {meta.unit}
-                          </span>
-                          <svg
-                            viewBox="0 0 24 24"
-                            className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden
-                          >
-                            <path d="M6 9l6 6 6-6" />
-                          </svg>
-                        </button>
-                      </h2>
+                            {time && (
+                              <span className="figure text-faint shrink-0 text-[11px]">
+                                {time}
+                              </span>
+                            )}
+                            {/* What was in it, so it often need not be opened. */}
+                            <span className="text-faint min-w-0 flex-1 truncate">
+                              {open ? '' : entries.map((e) => e.food.name).join(', ')}
+                            </span>
+                            <span
+                              className="figure shrink-0 text-xs"
+                              style={{ color: meta.color }}
+                            >
+                              {total} {meta.unit}
+                            </span>
+                            <svg
+                              viewBox="0 0 24 24"
+                              className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden
+                            >
+                              <path d="M6 9l6 6 6-6" />
+                            </svg>
+                          </button>
+                        </h2>
+                        <SnackAdd onClick={addSnack} />
+                      </div>
                       {open && tiles}
                     </section>
                   );
@@ -440,9 +447,9 @@ export function Today() {
                               `/add?date=${date}&meal=${meal}&focus=${Date.now()}`,
                             );
                           }}
-                          className="press text-accent border-accent/70 active:bg-accent-soft grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] text-lg leading-none"
+                          className="press text-accent active:bg-accent-soft -mr-1 grid size-11 shrink-0 place-items-center rounded-full"
                         >
-                          +
+                          <PlusIcon className="size-5" />
                         </button>
                       </div>
                     </div>
@@ -450,17 +457,15 @@ export function Today() {
                   </section>
                 );
               })}
-              {/* One way to add a snack, whatever the time: it is placed by
+              {/* Room for the next snack, whatever the time: it is placed by
                   when it is logged, so there is no gap to choose. */}
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/add?date=${date}&meal=snack&focus=${Date.now()}`)
-                }
-                className="text-accent flex min-h-11 w-full items-center gap-2 px-2 text-[13px] font-medium"
-              >
-                <span className="bg-line h-px w-3 shrink-0" aria-hidden />+ Snack
-              </button>
+              <div className="flex items-center px-2">
+                <span className="text-faint flex min-h-10 flex-1 items-center gap-2 text-[13px]">
+                  <span className="bg-line h-px w-3 shrink-0" aria-hidden />
+                  Snack
+                </span>
+                <SnackAdd onClick={addSnack} />
+              </div>
             </div>
 
             {day.data.totals.kcal === 0 && !day.data.goal && (
@@ -496,7 +501,7 @@ export function Today() {
 
 /**
  * One entry, half the panel wide: two of them share a line, so a meal reads at
- * a glance. Name, wrapping to a second line before it is cut short, then the
+ * a glance. Name on one line, cut short if long, then the
  * amount and the figure the day is being read by. Tap for everything else,
  * removing it included; hold to drag it to another meal.
  */
@@ -526,7 +531,7 @@ function EntryTile({
         onClick={onOpen}
         className="press bg-raised/60 active:bg-raised flex h-full min-h-14 w-full flex-col justify-between gap-1 rounded-xl px-2.5 py-2 text-left select-none"
       >
-        <span className="text-ink line-clamp-2 text-[13px] leading-snug break-words">
+        <span className="text-ink truncate text-[13px] leading-snug">
           {entry.food.name}
         </span>
         <span className="flex items-baseline justify-between gap-2 text-[11px]">
@@ -548,6 +553,36 @@ function EntryTile({
         </span>
       </button>
     </li>
+  );
+}
+
+function PlusIcon({ className }: { className: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+/** A small +, for the thin snack lines: nearly the same reach, less to see. */
+function SnackAdd({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Add a snack"
+      onClick={onClick}
+      className="press text-accent active:bg-accent-soft -mr-2 grid size-10 shrink-0 place-items-center rounded-full"
+    >
+      <PlusIcon className="size-3.5" />
+    </button>
   );
 }
 
