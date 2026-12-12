@@ -9,6 +9,7 @@ import {
 } from '@eats/shared';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { DayTimeline } from '../components/DayTimeline.tsx';
 import { EntrySheet } from '../components/EntrySheet.tsx';
 import {
   DaySummary,
@@ -256,6 +257,10 @@ export function Today() {
                 maintenance={maintenance}
                 focus={focus}
                 onFocus={setFocus}
+              />
+              <DayTimeline
+                entries={Object.values(day.data.meals).flatMap((list) => list ?? [])}
+                date={date}
               />
             </Card>
 
