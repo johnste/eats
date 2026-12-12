@@ -51,6 +51,7 @@ export function EntrySheet({
   const valid = Number.isFinite(value) && value > 0;
   const factor = valid ? value / 100 : 0;
   const moved = loggedOn !== entry.loggedOn;
+  const [removing, setRemoving] = useState(false);
   const busy = update.isPending || copy.isPending || remove.isPending;
 
   const error = [update.error, copy.error].find((e) => e instanceof ApiError);
@@ -200,6 +201,24 @@ export function EntrySheet({
             }
           >
             {copy.isPending ? 'Copying…' : 'Duplicate to this day and meal'}
+          </Button>
+
+          {/* Armed first: it cannot be undone, and the button sits under
+              the two you use most. */}
+          <Button
+            variant="danger"
+            className="w-full"
+            disabled={busy}
+            onClick={() => {
+              if (!removing) {
+                setRemoving(true);
+                return;
+              }
+              remove.mutate(entry.id);
+              onClose();
+            }}
+          >
+            {removing ? 'Tap again to remove' : 'Remove from the log'}
           </Button>
         </div>
       </div>

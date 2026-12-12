@@ -70,19 +70,11 @@ function isArriving(date: string, ids: string[], id: string) {
   return at !== undefined && Date.now() - at < ARRIVAL_MS;
 }
 
-/**
- * Sections folded shut, by key: a meal's name, or for a snack the key of its
- * sitting ("snack-<first entry's id>").
- */
-function loadCollapsed(): string[] {
+function loadCollapsed(): Meal[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
     return Array.isArray(parsed)
-      ? parsed.filter(
-          (m): m is string =>
-            MEALS.includes(m as Meal) ||
-            (typeof m === 'string' && m.startsWith('snack-')),
-        )
+      ? parsed.filter((m): m is Meal => MEALS.includes(m as Meal))
       : [];
   } catch {
     // Unavailable or corrupt. Not worth failing a screen over.
@@ -128,12 +120,7 @@ function daySections(
     at: MEAL_AT[meal],
   }));
   const snacks = sittings(meals.snack ?? []);
-  if (snacks.length === 0)
-    placed.push({ key: 'snack', meal: 'snack', entries: [], time: null, at: 24 * 60 });
-  else if (
-    snacks.length === 1 &&
-    toDateKey(new Date(snacks[0]![0]!.createdAt)) !== date
-  )
+  if (snacks.length === 1 && toDateKey(new Date(snacks[0]![0]!.createdAt)) !== date)
     // Filled in afterwards: no time to place it by, and one section is Snacks.
     placed.push({
       key: 'snack',
@@ -168,7 +155,7 @@ export function Today() {
   const date = params.date ?? today;
   const day = useDay(date);
   const maintenance = useMaintenance();
-  const { remove, update } = useLogMutations(date);
+  const { update } = useLogMutations(date);
 
   // Dragging an entry onto another meal. The sheet behind a tap does the
   // same thing and is the accessible route; this is the shortcut.
@@ -185,25 +172,17 @@ export function Today() {
   // Swiping should land on data that is already here, not on a spinner.
   usePrefetchAdjacentDays(date);
 
-  // Deleting is one tap away from a list you scroll with your thumb, so the
-  // first tap only arms it. Nothing is removed until the second.
-  const [confirming, setConfirming] = useState<string | null>(null);
-  // Removed, and sliding out; the delete is sent once it has gone.
-  const [leaving, setLeaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<LogEntryResponse | null>(null);
-  const [collapsed, setCollapsed] = useState<string[]>(loadCollapsed);
+  const [collapsed, setCollapsed] = useState<Meal[]>(loadCollapsed);
 
-  const setFolded = (key: string, folded: boolean) =>
+  // Snacks start folded and open for this visit only; a meal's fold is a
+  // standing preference.
+  const [openSnacks, setOpenSnacks] = useState<string[]>([]);
+
+  const setFolded = (meal: Meal, folded: boolean) =>
     setCollapsed((prev) => {
-      const rest = prev.filter((m) => m !== key);
-      // Each snack is a key of its own, so only the latest are kept: a
-      // sitting from last month folded is not a preference worth storing.
-      const next = folded
-        ? [
-            ...rest.filter((m) => !m.startsWith('snack-')).concat(key),
-            ...rest.filter((m) => m.startsWith('snack-')).slice(-49),
-          ]
-        : rest;
+      const rest = prev.filter((m) => m !== meal);
+      const next = folded ? [...rest, meal] : rest;
       try {
         localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
       } catch {
@@ -218,14 +197,6 @@ export function Today() {
   const entryIds = day.data
     ? Object.values(day.data.meals).flatMap((list) => list?.map((e) => e.id) ?? [])
     : [];
-
-  // Disarm on its own, so a stray tap does not leave a live delete button
-  // sitting under your finger.
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = setTimeout(() => setConfirming(null), 4000);
-    return () => clearTimeout(timer);
-  }, [confirming]);
 
   const go = (delta: number) => {
     // Nothing to log in the future, so forward stops at today.
@@ -311,52 +282,129 @@ export function Today() {
                   entries.reduce((a, e) => a + e[focus], 0),
                   focus === 'kcal' ? 0 : 1,
                 );
+                const targeted =
+                  drag.state !== null &&
+                  drag.state.over === meal &&
+                  drag.state.from !== meal;
+                const tiles = (
+                  <ul id={`${key}-entries`} className="grid grid-cols-2 gap-1.5 pb-2">
+                    {entries.map((entry) => (
+                      <EntryTile
+                        key={entry.id}
+                        entry={entry}
+                        focus={focus}
+                        arriving={isArriving(date, entryIds, entry.id)}
+                        dragging={drag.state?.entryId === entry.id}
+                        dragProps={drag.rowProps({
+                          id: entry.id,
+                          label: entry.food.name,
+                          meal,
+                        })}
+                        onOpen={() => {
+                          // The press that ended a drag must not also open
+                          // the sheet behind it.
+                          if (drag.consumeClick()) return;
+                          setEditing(entry);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                );
+
+                if (meal === 'snack') {
+                  // A thin line between the meals, folded until opened: a
+                  // snack is worth a glance, not a panel.
+                  const open = openSnacks.includes(key);
+                  return (
+                    <section
+                      key={key}
+                      ref={drag.register(key, meal)}
+                      className={`rounded-card px-2 ${targeted ? 'bg-accent-soft' : ''}`}
+                    >
+                      <h2>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenSnacks((prev) =>
+                              open ? prev.filter((k) => k !== key) : [...prev, key],
+                            )
+                          }
+                          aria-expanded={open}
+                          aria-controls={`${key}-entries`}
+                          className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
+                        >
+                          <span className="bg-line h-px w-3 shrink-0" aria-hidden />
+                          <span className="text-muted shrink-0 font-medium">
+                            {time === null ? 'Snacks' : 'Snack'}
+                          </span>
+                          {time && (
+                            <span className="figure text-faint shrink-0 text-[11px]">
+                              {time}
+                            </span>
+                          )}
+                          {/* What was in it, so it often need not be opened. */}
+                          <span className="text-faint min-w-0 flex-1 truncate">
+                            {open ? '' : entries.map((e) => e.food.name).join(', ')}
+                          </span>
+                          <span
+                            className="figure shrink-0 text-xs"
+                            style={{ color: meta.color }}
+                          >
+                            {total} {meta.unit}
+                          </span>
+                          <svg
+                            viewBox="0 0 24 24"
+                            className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden
+                          >
+                            <path d="M6 9l6 6 6-6" />
+                          </svg>
+                        </button>
+                      </h2>
+                      {open && tiles}
+                    </section>
+                  );
+                }
+
                 const split = {
                   proteinG: entries.reduce((a, e) => a + e.proteinG, 0),
                   carbsG: entries.reduce((a, e) => a + e.carbsG, 0),
                   fatG: entries.reduce((a, e) => a + e.fatG, 0),
                 };
-
                 const foldable = entries.length > 0;
-                const folded = foldable && collapsed.includes(key);
-
-                const targeted = drag.state !== null && drag.state.over === meal;
+                const folded = foldable && collapsed.includes(meal);
 
                 return (
                   <section
                     key={key}
                     ref={drag.register(key, meal)}
-                    className={`rounded-card px-4 py-2 ${
-                      targeted && drag.state?.from !== meal
-                        ? 'bg-accent-soft'
-                        : 'bg-card'
+                    className={`rounded-card px-3 py-1 ${
+                      targeted ? 'bg-accent-soft' : 'bg-card'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-3 pl-1">
                       {/* Heading wrapping a button is the accordion pattern:
                           the heading stays a heading for anything outlining
                           the page, and the button is what gets pressed. */}
                       <h2 className="shrink-0 text-sm font-semibold">
                         <button
                           type="button"
-                          onClick={() => setFolded(key, !folded)}
+                          onClick={() => setFolded(meal, !folded)}
                           disabled={!foldable}
                           aria-expanded={foldable ? !folded : undefined}
                           aria-controls={`${key}-entries`}
                           className="text-ink flex min-h-11 min-w-11 items-center gap-1 py-2"
                         >
-                          {time === null ? MEAL_LABELS[meal] : 'Snack'}
-                          {time && (
-                            <span className="figure text-faint ml-1 text-[11px] font-normal">
-                              {time}
-                            </span>
-                          )}
+                          {MEAL_LABELS[meal]}
                           {foldable && (
                             <svg
                               viewBox="0 0 24 24"
-                              className={`text-faint size-3 ${
-                                folded ? '' : 'rotate-180'
-                              }`}
+                              className={`text-faint size-3 ${folded ? '' : 'rotate-180'}`}
                               fill="none"
                               stroke="currentColor"
                               strokeWidth="2.5"
@@ -387,150 +435,32 @@ export function Today() {
                           onClick={() => {
                             // Unfolded, so what you add is in view when
                             // you come back to it.
-                            setFolded(key, false);
+                            setFolded(meal, false);
                             navigate(
                               `/add?date=${date}&meal=${meal}&focus=${Date.now()}`,
                             );
                           }}
-                          className="press text-accent border-accent/70 active:bg-accent-soft grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] text-lg leading-none"
+                          className="press text-accent border-accent/70 active:bg-accent-soft grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] text-lg leading-none"
                         >
                           +
                         </button>
                       </div>
                     </div>
-
-                    {entries.length > 0 && !folded && (
-                      <ul id={`${key}-entries`} className="mt-1.5 space-y-0.5">
-                        {entries.map((entry) => (
-                          <li
-                            key={entry.id}
-                            onAnimationEnd={(e) => {
-                              if (
-                                leaving === entry.id &&
-                                e.target === e.currentTarget
-                              ) {
-                                setLeaving(null);
-                                remove.mutate(entry.id);
-                              }
-                            }}
-                            className={`group -mx-2 flex items-center gap-2 rounded-xl px-2 py-1 ${
-                              drag.state?.entryId === entry.id ? 'opacity-40' : ''
-                            } ${
-                              leaving === entry.id
-                                ? 'animate-row-out pointer-events-none'
-                                : isArriving(date, entryIds, entry.id)
-                                  ? 'animate-entry-in'
-                                  : ''
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              {...drag.rowProps({
-                                id: entry.id,
-                                label: entry.food.name,
-                                meal,
-                              })}
-                              onClick={() => {
-                                // The press that ended a drag must not also
-                                // open the sheet behind it.
-                                if (drag.consumeClick()) return;
-                                setEditing(entry);
-                              }}
-                              className="min-h-11 min-w-0 flex-1 py-1 text-left select-none"
-                            >
-                              <span className="text-ink flex items-center text-[13px] leading-tight">
-                                <span className="truncate">{entry.food.name}</span>
-                                <OneOffMark show={entry.food.oneOff} />
-                                <EstimatedMark show={entry.food.estimated} />
-                              </span>
-                              <span className="text-faint nums block truncate text-[11px]">
-                                <AboutMark show={entry.gramsEstimated} />
-                                {round(entry.grams)} g
-                                {entry.food.brand && ` · ${entry.food.brand}`}
-                              </span>
-                            </button>
-                            {/* Its own column rather than part of the name
-                                block: a fixed width here is what lines the
-                                strips up down the list, and the row's
-                                items-center is what centres them against the
-                                figure. */}
-                            <MacroSplit
-                              proteinG={entry.proteinG}
-                              carbsG={entry.carbsG}
-                              fatG={entry.fatG}
-                              className="w-10 shrink-0"
-                            />
-                            <div className="flex shrink-0 items-center gap-1">
-                              {confirming === entry.id ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    aria-label={`Cancel removing ${entry.food.name}`}
-                                    onClick={() => setConfirming(null)}
-                                    className="text-muted px-2 py-1 text-[13px]"
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button
-                                    type="button"
-                                    // autoFocus so the confirm is what a keyboard
-                                    // or screen reader lands on next.
-                                    autoFocus
-                                    aria-label={`Confirm removing ${entry.food.name}`}
-                                    onClick={() => {
-                                      setConfirming(null);
-                                      setLeaving(entry.id);
-                                    }}
-                                    className="press bg-danger text-surface rounded-full px-3 py-1 text-[13px] font-medium"
-                                  >
-                                    Remove
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  <span
-                                    className="figure w-[4.75rem] text-right text-[13px] whitespace-nowrap"
-                                    style={{
-                                      color:
-                                        focus === 'kcal'
-                                          ? 'var(--color-muted)'
-                                          : meta.color,
-                                    }}
-                                  >
-                                    {round(entry[focus], focus === 'kcal' ? 0 : 1)}
-                                    <span className="text-faint text-[11px]">
-                                      {' '}
-                                      {meta.unit}
-                                    </span>
-                                  </span>
-                                  <button
-                                    type="button"
-                                    aria-label={`Remove ${entry.food.name}`}
-                                    onClick={() => setConfirming(entry.id)}
-                                    className="press text-faint active:text-danger grid size-11 shrink-0 place-items-center rounded-full"
-                                  >
-                                    <svg
-                                      viewBox="0 0 24 24"
-                                      className="size-3.5"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2"
-                                      strokeLinecap="round"
-                                      aria-hidden
-                                    >
-                                      <path d="M18 6L6 18M6 6l12 12" />
-                                    </svg>
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    {entries.length > 0 && !folded && tiles}
                   </section>
                 );
               })}
+              {/* One way to add a snack, whatever the time: it is placed by
+                  when it is logged, so there is no gap to choose. */}
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`/add?date=${date}&meal=snack&focus=${Date.now()}`)
+                }
+                className="text-accent flex min-h-11 w-full items-center gap-2 px-2 text-[13px] font-medium"
+              >
+                <span className="bg-line h-px w-3 shrink-0" aria-hidden />+ Snack
+              </button>
             </div>
 
             {day.data.totals.kcal === 0 && !day.data.goal && (
@@ -561,6 +491,63 @@ export function Today() {
         <EntrySheet entry={editing} date={date} onClose={() => setEditing(null)} />
       )}
     </div>
+  );
+}
+
+/**
+ * One entry, half the panel wide: two of them share a line, so a meal reads at
+ * a glance. Name, wrapping to a second line before it is cut short, then the
+ * amount and the figure the day is being read by. Tap for everything else,
+ * removing it included; hold to drag it to another meal.
+ */
+function EntryTile({
+  entry,
+  focus,
+  arriving,
+  dragging,
+  dragProps,
+  onOpen,
+}: {
+  entry: LogEntryResponse;
+  focus: MacroFocus;
+  arriving: boolean;
+  dragging: boolean;
+  dragProps: { onPointerDown: (e: React.PointerEvent) => void };
+  onOpen: () => void;
+}) {
+  const meta = MACRO_META[focus];
+  return (
+    <li
+      className={`${dragging ? 'opacity-40' : ''} ${arriving ? 'animate-entry-in' : ''}`}
+    >
+      <button
+        type="button"
+        {...dragProps}
+        onClick={onOpen}
+        className="press bg-raised/60 active:bg-raised flex h-full min-h-14 w-full flex-col justify-between gap-1 rounded-xl px-2.5 py-2 text-left select-none"
+      >
+        <span className="text-ink line-clamp-2 text-[13px] leading-snug break-words">
+          {entry.food.name}
+        </span>
+        <span className="flex items-baseline justify-between gap-2 text-[11px]">
+          {/* The marks live here rather than after the name, which is cut
+              short when long and would take them with it. */}
+          <span className="text-faint nums flex min-w-0 items-center truncate">
+            <AboutMark show={entry.gramsEstimated} />
+            {round(entry.grams)} g
+            <OneOffMark show={entry.food.oneOff} />
+            <EstimatedMark show={entry.food.estimated} />
+          </span>
+          <span
+            className="figure shrink-0 text-[12px]"
+            style={{ color: focus === 'kcal' ? 'var(--color-muted)' : meta.color }}
+          >
+            {round(entry[focus], focus === 'kcal' ? 0 : 1)}
+            <span className="text-faint text-[10px]"> {meta.unit}</span>
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }
 
