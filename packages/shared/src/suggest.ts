@@ -90,18 +90,34 @@ export interface SuggestContext {
 
 /** One food's score from its history alone, before any weight is considered. */
 export function historyScore(
-  food: Pick<SuggestedFood, 'meals' | 'first' | 'together'>,
-  data: Pick<SuggestResponse, 'mealDays' | 'contextMeals' | 'context'>,
+  food: Pick<
+    SuggestedFood,
+    'meals' | 'first' | 'together' | 'recentMeals' | 'recentFirst' | 'recentTogether'
+  >,
+  data: Pick<
+    SuggestResponse,
+    'mealDays' | 'contextMeals' | 'context' | 'recentMealDays' | 'recentContextMeals'
+  >,
 ): number {
-  const habit = rate(food.meals, data.mealDays);
+  // Recent days count more, where the server has weighed them: the cheese
+  // bought last week, not the one finished a month ago.
+  const days = data.recentMealDays ?? data.mealDays;
+  const habit = rate(food.recentMeals ?? food.meals, days);
   if (data.context.length === 0) {
     // Nothing in yet: what you start with matters most, and what this meal
     // has in general a little.
-    return 0.6 * rate(food.first, data.mealDays) + 0.4 * habit;
+    return 0.6 * rate(food.recentFirst ?? food.first, days) + 0.4 * habit;
   }
   // Something in already: what goes with it, then habit. Habit still counts
   // for a lot, because the meal you started is still breakfast.
-  return 0.65 * rate(food.together, data.contextMeals) + 0.35 * habit;
+  return (
+    0.65 *
+      rate(
+        food.recentTogether ?? food.together,
+        data.recentContextMeals ?? data.contextMeals,
+      ) +
+    0.35 * habit
+  );
 }
 
 /** Had often enough to offer at all, rather than a one-off. */

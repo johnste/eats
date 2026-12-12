@@ -1,3 +1,8 @@
+import { addDays, toDateKey } from './nutrition.ts';
+
+/** Logged within this many days, a food leads search; the server agrees. */
+const RECENT_DAYS = 21;
+
 /** More words than this is a sentence, not a search; the rest are dropped. */
 const MAX_WORDS = 6;
 
@@ -28,6 +33,7 @@ interface Searchable {
   fat100g: number;
   entries: number;
   hidden: boolean;
+  lastLoggedOn: string | null;
 }
 
 /**
@@ -40,7 +46,13 @@ export function matchFoods<T extends Searchable>(
   query: string,
   sources: { useOff: boolean; useSlv: boolean },
   limit = 20,
+  /** Today, as YYYY-MM-DD: what counts as recent is measured from it. */
+  today = toDateKey(),
 ): T[] {
+  // Logged in the last three weeks, a food leads, latest first.
+  const since = addDays(today, -RECENT_DAYS);
+  const recent = (f: T) =>
+    f.lastLoggedOn !== null && f.lastLoggedOn >= since ? f.lastLoggedOn : '';
   const words = searchWords(query).map((w) => w.toLowerCase());
   if (words.length === 0) return [];
   const start = words.join(' ');
@@ -65,6 +77,7 @@ export function matchFoods<T extends Searchable>(
     })
     .sort(
       (a, b) =>
+        recent(b.food).localeCompare(recent(a.food)) ||
         shelf[a.food.source] - shelf[b.food.source] ||
         b.starts - a.starts ||
         a.first - b.first ||

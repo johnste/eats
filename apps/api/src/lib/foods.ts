@@ -242,6 +242,19 @@ export async function companionFoods(
   return ranked.flatMap((r) => byId.get(r.foodId) ?? []);
 }
 
+/** Logged within this many days, a food leads search. */
+export const RECENT_DAYS = 21;
+
+/**
+ * How fast the past fades in ranking suggestions: a day this many days ago
+ * counts half as much as yesterday. Short on purpose -- when the loaf runs
+ * out and the next one is another brand, the new one should be on top within
+ * a few breakfasts, however long the old one was bought. Whether a food is a
+ * habit at all still goes by the plain counts, so a food eaten now and then
+ * is not forgotten, only ranked lower.
+ */
+const HALF_LIFE_DAYS = 3;
+
 /** How far back suggestions look: long enough for a habit, short enough to change. */
 const SUGGEST_DAYS = 90;
 
@@ -269,10 +282,23 @@ export async function suggestionStats(
   mealDays: number;
   context: { id: string; name: string }[];
   contextMeals: number;
-  foods: { id: string; meals: number; first: number; together: number }[];
+  recentMealDays: number;
+  recentContextMeals: number;
+  foods: {
+    id: string;
+    meals: number;
+    first: number;
+    together: number;
+    recentMeals: number;
+    recentFirst: number;
+    recentTogether: number;
+  }[];
 }> {
+  // w is how much a day counts: 1 for yesterday, halving every half-life.
   const history = sql`
-    select food_id, logged_on, meal, created_at from log_entries
+    select food_id, logged_on, meal, created_at,
+      power(0.5, (${date}::date - logged_on)::real / ${HALF_LIFE_DAYS})::real as w
+    from log_entries
     where user_id = ${userId}
       and logged_on >= ${date}::date - ${SUGGEST_DAYS}::int
       and logged_on <> ${date}::date`;
@@ -308,30 +334,47 @@ export async function suggestionStats(
       )
     : sql`null::uuid`;
 
-  const [totals] = await db.execute<{ meal_days: number; context_meals: number }>(sql`
-    with h as (${history})
+  const [totals] = await db.execute<{
+    meal_days: number;
+    context_meals: number;
+    recent_meal_days: number;
+    recent_context_meals: number;
+  }>(sql`
+    with h as (${history}),
+    days as (select distinct logged_on, w from h where meal = ${meal}),
+    ctx as (select distinct logged_on, meal, w from h where food_id in (${ctxList}))
     select
-      (select count(distinct logged_on)::int from h where meal = ${meal}) as meal_days,
-      (select count(distinct (logged_on, meal))::int from h
-        where food_id in (${ctxList})) as context_meals`);
+      (select count(*)::int from days) as meal_days,
+      (select count(*)::int from ctx) as context_meals,
+      (select coalesce(sum(w), 0)::real from days) as recent_meal_days,
+      (select coalesce(sum(w), 0)::real from ctx) as recent_context_meals`);
 
   const rows = await db.execute<{
     food_id: string;
     meals: number;
     first: number;
     together: number;
+    recent_meals: number;
+    recent_first: number;
+    recent_together: number;
   }>(sql`
     with h as (${history}),
     this_meal as (
-      select food_id, logged_on,
+      select food_id, logged_on, w,
         row_number() over (partition by logged_on order by created_at) = 1 as is_first
       from h where meal = ${meal}
     ),
+    per_day as (
+      select food_id, logged_on, max(w) as w, bool_or(is_first) as is_first
+      from this_meal group by food_id, logged_on
+    ),
     habit as (
       select food_id,
-        count(distinct logged_on)::int as meals,
-        count(distinct logged_on) filter (where is_first)::int as first
-      from this_meal group by food_id
+        count(*)::int as meals,
+        count(*) filter (where is_first)::int as first,
+        sum(w)::real as recent_meals,
+        coalesce(sum(w) filter (where is_first), 0)::real as recent_first
+      from per_day group by food_id
     ),
     -- Each meal counts once however many context foods were in it, as in
     -- companionFoods: bread and butter together are one sandwich.
@@ -339,28 +382,39 @@ export async function suggestionStats(
       select distinct logged_on, meal from h where food_id in (${ctxList})
     ),
     together as (
-      select h.food_id, count(distinct (h.logged_on, h.meal))::int as together
-      from h join ctx_meals c on c.logged_on = h.logged_on and c.meal = h.meal
-      group by h.food_id
+      select food_id, count(*)::int as together, sum(w)::real as recent_together
+      from (
+        select distinct h.food_id, h.logged_on, h.meal, h.w
+        from h join ctx_meals c on c.logged_on = h.logged_on and c.meal = h.meal
+      ) shared
+      group by food_id
     )
     select food_id,
       coalesce(habit.meals, 0) as meals,
       coalesce(habit.first, 0) as first,
-      coalesce(together.together, 0) as together
+      coalesce(together.together, 0) as together,
+      coalesce(habit.recent_meals, 0) as recent_meals,
+      coalesce(habit.recent_first, 0) as recent_first,
+      coalesce(together.recent_together, 0) as recent_together
     from habit full join together using (food_id)
     ${contextIds.length ? sql`where food_id not in (${ctxList})` : sql``}
-    order by together desc, meals desc
+    order by recent_together desc, recent_meals desc
     limit ${limit}`);
 
   return {
     mealDays: totals?.meal_days ?? 0,
     context,
     contextMeals: totals?.context_meals ?? 0,
+    recentMealDays: Number(totals?.recent_meal_days ?? 0),
+    recentContextMeals: Number(totals?.recent_context_meals ?? 0),
     foods: rows.map((r) => ({
       id: r.food_id,
       meals: r.meals,
       first: r.first,
       together: r.together,
+      recentMeals: Number(r.recent_meals),
+      recentFirst: Number(r.recent_first),
+      recentTogether: Number(r.recent_together),
     })),
   };
 }
@@ -475,7 +529,9 @@ export async function foodSources(db: Database, userId: string): Promise<FoodSou
  * token-AND search; real fuzzy matching (typos) would want the pg_trgm
  * extension, which this deliberately does without.
  *
- * Ordered by source first: your own foods, then Livsmedelsverket, then OFF.
+ * Ordered by recency first: anything you have logged in the last three
+ * weeks, the latest at the top -- shared code (matchFoods) does the same on
+ * the device. Then by source: your own foods, then Livsmedelsverket, then OFF.
  * Livsmedelsverket outranks OFF because it is compiled and analysed rather
  * than crowd-sourced, and because it covers generic foods -- potatis, ägg,
  * havregryn -- that OFF only has as somebody's photographed packet.
@@ -511,6 +567,9 @@ export async function searchLocal(
   // Name and brand as one string, with a space in front of every word so
   // "% utan%" means "a word starting with utan".
   const haystack = sql`(' ' || ${foods.name} || ' ' || coalesce(${foods.brand}, ''))`;
+  // Table names spelled out, as Drizzle leaves hand-written ones unqualified.
+  const lastLogged = sql`(select max(le.logged_on) from log_entries le
+    where le.food_id = foods.id and le.user_id = ${userId})`;
   const wordStarts = sql.join(
     words.map(
       (w) => sql`(case when ${haystack} ilike ${`% ${like(w)}%`} then 1 else 0 end)`,
@@ -565,6 +624,10 @@ export async function searchLocal(
       ),
     )
     .orderBy(
+      // What you have eaten in the last few weeks first, latest first: the
+      // bread you bought last time, not the brand you finished a month ago.
+      sql`case when ${lastLogged} >= current_date - ${RECENT_DAYS}::int then 0 else 1 end`,
+      sql`case when ${lastLogged} >= current_date - ${RECENT_DAYS}::int then ${lastLogged} end desc nulls last`,
       sql`case ${foods.source}
             when 'custom' then 0
             when 'slv' then 1

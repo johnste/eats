@@ -199,6 +199,12 @@ export const suggestResponse = z.object({
   context: z.array(z.object({ id: z.string(), name: z.string() })),
   /** Past meals that had any of the context foods in them. */
   contextMeals: z.number(),
+  /**
+   * The same three counts with recent days counting more -- halving every
+   * couple of weeks -- for ranking. The plain counts decide what is a habit.
+   */
+  recentMealDays: z.number().optional(),
+  recentContextMeals: z.number().optional(),
   foods: z.array(
     foodResponse.extend({
       /** Days it was in this meal. */
@@ -207,6 +213,9 @@ export const suggestResponse = z.object({
       first: z.number(),
       /** Past meals it shared with any of the context foods. */
       together: z.number(),
+      recentMeals: z.number().optional(),
+      recentFirst: z.number().optional(),
+      recentTogether: z.number().optional(),
     }),
   ),
 });

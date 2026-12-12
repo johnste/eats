@@ -36,6 +36,7 @@ describe('matchFoods', () => {
     fat100g: 1,
     entries: 1,
     hidden: false,
+    lastLoggedOn: null as string | null,
     ...over,
   });
   const on = { useOff: true, useSlv: true };
@@ -76,5 +77,17 @@ describe('matchFoods', () => {
       'A own empty',
       'A off used',
     ]);
+  });
+  it('puts what was eaten lately first, latest first', () => {
+    const list = [
+      food('Bröd Pågen', { lastLoggedOn: '2026-11-01' }),
+      food('Bröd Skogaholm', { lastLoggedOn: '2026-12-10' }),
+      food('Bröd Fazer', { lastLoggedOn: '2026-12-01' }),
+      food('Bröd'),
+    ];
+    assert.deepEqual(
+      matchFoods(list, 'bröd', on, 20, '2026-12-12').map((f) => f.name),
+      ['Bröd Skogaholm', 'Bröd Fazer', 'Bröd', 'Bröd Pågen'],
+    );
   });
 });
