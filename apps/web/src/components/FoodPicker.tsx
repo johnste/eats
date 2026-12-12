@@ -43,9 +43,12 @@ export function FoodPicker({
   scanning,
   onScanClose,
   onDone,
+  eatenAt,
 }: {
   date: string;
   meal: Meal;
+  /** When it was eaten, if not now: a snack added to an earlier gap. */
+  eatenAt?: string;
   /** Changing this refocuses the search field; undefined never focuses. */
   autoFocusToken?: string | number;
   /** The barcode scanner is open; the page has the button for it. */
@@ -94,6 +97,7 @@ export function FoodPicker({
           grams: s.grams,
           meal,
           loggedOn: date,
+          eatenAt,
         })),
       },
       {
@@ -371,6 +375,7 @@ export function FoodPicker({
           food={picked}
           date={date}
           initialMeal={meal}
+          eatenAt={eatenAt}
           onClose={() => setPicked(null)}
           onDone={() => {
             setPicked(null);
@@ -522,12 +527,14 @@ function QuantitySheet({
   food,
   date,
   initialMeal,
+  eatenAt,
   onClose,
   onDone,
 }: {
   food: FoodResponse;
   date: string;
   initialMeal: Meal;
+  eatenAt?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -704,7 +711,14 @@ function QuantitySheet({
           pending={add.isPending}
           onAdd={(to) =>
             add.mutate(
-              { foodId: food.id, grams: value, meal: to, loggedOn: date },
+              // The time only means something for the snack it was asked for.
+              {
+                foodId: food.id,
+                grams: value,
+                meal: to,
+                loggedOn: date,
+                ...(to === initialMeal ? { eatenAt } : {}),
+              },
               { onSuccess: onDone },
             )
           }

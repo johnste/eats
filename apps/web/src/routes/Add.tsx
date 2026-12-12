@@ -24,6 +24,12 @@ export function Add() {
   const meal = MEALS.includes(named as Meal) ? (named as Meal) : guessMeal();
   const [scanning, setScanning] = useState(false);
   const focusToken = params.get('focus');
+  // "15:00" from a snack line's +, when now is not in that gap.
+  const at = params.get('at');
+  const eatenAt =
+    at && /^\d{2}:\d{2}$/.test(at)
+      ? new Date(`${date}T${at}`).toISOString()
+      : undefined;
 
   // In the URL rather than in state, so a reload or the back button keeps it.
   const setMeal = (next: Meal) =>
@@ -99,6 +105,7 @@ export function Add() {
         autoFocusToken={focusToken ?? undefined}
         scanning={scanning}
         onScanClose={() => setScanning(false)}
+        eatenAt={meal === 'snack' ? eatenAt : undefined}
         onDone={() => navigate(date === today ? '/' : `/day/${date}`)}
       />
     </>

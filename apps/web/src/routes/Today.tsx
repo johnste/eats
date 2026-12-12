@@ -3,7 +3,6 @@ import {
   MEALS,
   balanceOf,
   round,
-  sittings,
   toDateKey,
   type LogEntryResponse,
   type Meal,
@@ -90,62 +89,40 @@ const MEAL_AT: Record<Exclude<Meal, 'snack'>, number> = {
   dinner: 17 * 60 + 30,
 };
 
+/** Where a snack added to each gap goes, when now is not in it. */
+const GAP_AT = ['10:00', '15:00', '20:00'] as const;
+
 interface DaySection {
   key: string;
   meal: Meal;
   entries: LogEntryResponse[];
-  /** "10:30" for a snack placed by when it was logged; null for the rest. */
-  time: string | null;
 }
 
 /**
- * The day in the order it was eaten. Breakfast, lunch and dinner keep their
- * places; each snack -- whatever was logged within 15 minutes of each other
- * -- goes between them at the time it was logged, so the afternoon biscuit
- * sits between lunch and dinner rather than after everything.
+ * The day in the order it was eaten: breakfast, lunch and dinner, and a snack
+ * line after each holding whatever was eaten between that meal and the next
+ * -- the morning's banana and coffee together, the afternoon's biscuit after
+ * lunch. Every gap has its line, empty or not, so there is always somewhere
+ * to add a snack.
  *
- * A snack logged on another day, filling this one in afterwards, has no time
- * that means anything here, so it goes at the end as before.
+ * A snack eaten on another day, filling this one in afterwards, has no time
+ * that means anything here, so it goes after dinner.
  */
 function daySections(
   meals: Partial<Record<Meal, LogEntryResponse[]>>,
   date: string,
 ): DaySection[] {
-  const placed: (DaySection & { at: number })[] = (
-    ['breakfast', 'lunch', 'dinner'] as const
-  ).map((meal) => ({
-    key: meal,
-    meal,
-    entries: meals[meal] ?? [],
-    time: null,
-    at: MEAL_AT[meal],
-  }));
-  const snacks = sittings(meals.snack ?? []);
-  if (snacks.length === 1 && toDateKey(new Date(snacks[0]![0]!.eatenAt)) !== date)
-    // Filled in afterwards: no time to place it by, and one section is Snacks.
-    placed.push({
-      key: 'snack',
-      meal: 'snack',
-      entries: snacks[0]!,
-      time: null,
-      at: 24 * 60,
-    });
-  else
-    for (const group of snacks) {
-      const logged = new Date(group[0]!.eatenAt);
-      const today = toDateKey(logged) === date;
-      placed.push({
-        key: `snack-${group[0]!.id}`,
-        meal: 'snack',
-        entries: group,
-        time: today
-          ? `${String(logged.getHours()).padStart(2, '0')}:${String(logged.getMinutes()).padStart(2, '0')}`
-          : null,
-        at: today ? logged.getHours() * 60 + logged.getMinutes() : 24 * 60,
-      });
-    }
-  // Stable, so a snack logged at exactly lunch's time comes after lunch.
-  return placed.sort((a, b) => a.at - b.at);
+  const gaps: LogEntryResponse[][] = [[], [], []];
+  for (const e of meals.snack ?? []) {
+    const eaten = new Date(e.eatenAt);
+    const minute =
+      toDateKey(eaten) === date ? eaten.getHours() * 60 + eaten.getMinutes() : 24 * 60;
+    gaps[minute < MEAL_AT.lunch ? 0 : minute < MEAL_AT.dinner ? 1 : 2]!.push(e);
+  }
+  return (['breakfast', 'lunch', 'dinner'] as const).flatMap((meal, i) => [
+    { key: meal, meal, entries: meals[meal] ?? [] },
+    { key: `snack-${i}`, meal: 'snack' as const, entries: gaps[i]! },
+  ]);
 }
 
 export function Today() {
@@ -199,9 +176,15 @@ export function Today() {
     ? Object.values(day.data.meals).flatMap((list) => list?.map((e) => e.id) ?? [])
     : [];
 
-  // Every snack's + does the same: a snack is placed by when it is logged,
-  // so there is no gap to choose.
-  const addSnack = () => navigate(`/add?date=${date}&meal=snack&focus=${Date.now()}`);
+  // Into the gap it was asked for: now, if now falls in it, or else a time
+  // in the middle of it.
+  const addSnack = (gap: number) => {
+    const now = new Date();
+    const minute = now.getHours() * 60 + now.getMinutes();
+    const current = minute < MEAL_AT.lunch ? 0 : minute < MEAL_AT.dinner ? 1 : 2;
+    const at = date === today && gap === current ? '' : `&at=${GAP_AT[gap]}`;
+    navigate(`/add?date=${date}&meal=snack${at}&focus=${Date.now()}`);
+  };
 
   const go = (delta: number) => {
     // Nothing to log in the future, so forward stops at today.
@@ -279,7 +262,7 @@ export function Today() {
             {/* Each meal and snack a panel of its own, so where one ends and
                 the next begins is never in doubt. */}
             <div className="space-y-2">
-              {daySections(day.data.meals, date).map(({ key, meal, entries, time }) => {
+              {daySections(day.data.meals, date).map(({ key, meal, entries }) => {
                 const meta = MACRO_META[focus];
                 // Summed from the entries' own snapshots, so a meal total always
                 // equals the numbers listed beneath it.
@@ -319,7 +302,7 @@ export function Today() {
                 if (meal === 'snack') {
                   // A thin line between the meals, folded until opened: a
                   // snack is worth a glance, not a panel.
-                  const open = openSnacks.includes(key);
+                  const open = entries.length > 0 && openSnacks.includes(key);
                   return (
                     <section
                       key={key}
@@ -335,32 +318,38 @@ export function Today() {
                                 open ? prev.filter((k) => k !== key) : [...prev, key],
                               )
                             }
-                            aria-expanded={open}
+                            disabled={entries.length === 0}
+                            aria-expanded={entries.length > 0 ? open : undefined}
                             aria-controls={`${key}-entries`}
                             className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
                           >
                             <span className="bg-line h-px w-3 shrink-0" aria-hidden />
-                            <span className="text-muted shrink-0 font-medium">
-                              {time === null ? 'Snacks' : 'Snack'}
+                            <span
+                              className={`shrink-0 ${
+                                entries.length > 0
+                                  ? 'text-muted font-medium'
+                                  : 'text-faint'
+                              }`}
+                            >
+                              Snack
                             </span>
-                            {time && (
-                              <span className="figure text-faint shrink-0 text-[11px]">
-                                {time}
-                              </span>
-                            )}
                             {/* What was in it, so it often need not be opened. */}
                             <span className="text-faint min-w-0 flex-1 truncate">
                               {open ? '' : entries.map((e) => e.food.name).join(', ')}
                             </span>
-                            <span
-                              className="figure shrink-0 text-xs"
-                              style={{ color: meta.color }}
-                            >
-                              {total} {meta.unit}
-                            </span>
+                            {entries.length > 0 && (
+                              <span
+                                className="figure shrink-0 text-xs"
+                                style={{ color: meta.color }}
+                              >
+                                {total} {meta.unit}
+                              </span>
+                            )}
                             <svg
                               viewBox="0 0 24 24"
-                              className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
+                              className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''} ${
+                                entries.length > 0 ? '' : 'invisible'
+                              }`}
                               fill="none"
                               stroke="currentColor"
                               strokeWidth="2.5"
@@ -372,7 +361,7 @@ export function Today() {
                             </svg>
                           </button>
                         </h2>
-                        <SnackAdd onClick={addSnack} />
+                        <SnackAdd onClick={() => addSnack(Number(key.slice(6)))} />
                       </div>
                       {/* Open, a line closes it off, so the meal below starts
                           clearly on its own. */}
@@ -460,15 +449,6 @@ export function Today() {
                   </section>
                 );
               })}
-              {/* Room for the next snack, whatever the time: it is placed by
-                  when it is logged, so there is no gap to choose. */}
-              <div className="flex items-center px-2">
-                <span className="text-faint flex min-h-10 flex-1 items-center gap-2 text-[13px]">
-                  <span className="bg-line h-px w-3 shrink-0" aria-hidden />
-                  Snack
-                </span>
-                <SnackAdd onClick={addSnack} />
-              </div>
             </div>
 
             {day.data.totals.kcal === 0 && !day.data.goal && (
