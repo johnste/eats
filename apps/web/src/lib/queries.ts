@@ -8,11 +8,13 @@ import {
   addDays,
   guessMeal,
   toDateKey,
+  type DayResponse,
   type Meal,
   type UserResponse,
 } from '@eats/shared';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { api, ApiError } from './api.ts';
+import { useHiddenOn, without } from './pendingRemoval.ts';
 
 /**
  * How far back the weight chart looks. Exported so the prefetch and the page
@@ -63,8 +65,15 @@ export function useMe(): UseQueryResult<UserResponse | null> {
   });
 }
 
-export const useDay = (date: string) =>
-  useQuery({ queryKey: keys.day(date), queryFn: () => api.day(date) });
+/** The day as logged, less anything removed and still waiting on Undo. */
+export function useDay(date: string) {
+  const hidden = useHiddenOn(date);
+  const select = useCallback(
+    (day: DayResponse) => (hidden ? without(day, hidden) : day),
+    [hidden],
+  );
+  return useQuery({ queryKey: keys.day(date), queryFn: () => api.day(date), select });
+}
 
 export const useRecentFoods = (meal?: Meal) =>
   useQuery({

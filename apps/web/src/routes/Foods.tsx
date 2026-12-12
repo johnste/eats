@@ -37,6 +37,9 @@ const FILTERS: { key: Filter; label: string; keep: (f: MyFoodResponse) => boolea
     { key: 'hidden', label: 'Hidden', keep: (f) => f.hidden },
   ];
 
+/** Logged this often, a guessed food is worth weighing or scanning. */
+const HABIT_ENTRIES = 5;
+
 type Sort = 'name' | 'most' | 'least';
 
 const byName = (a: MyFoodResponse, b: MyFoodResponse) =>
@@ -210,7 +213,25 @@ export function Foods() {
   const remembered = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
   const active = mine.data && !foods.some(remembered.keep) ? FILTERS[0]! : remembered;
   const keep = active.keep;
-  const order = SORTS.find((x) => x.key === sort) ?? SORTS[0]!;
+  // Guesses go most eaten first: correcting one of those fixes the most days.
+  const guessing = active.key === 'estimated';
+  const order = guessing
+    ? SORTS.find((x) => x.key === 'most')!
+    : (SORTS.find((x) => x.key === sort) ?? SORTS[0]!);
+  const guesses = foods.filter(FILTERS[1]!.keep);
+  const loggedAll = foods.reduce((n, f) => n + f.entries, 0);
+  const loggedGuesses = guesses.reduce((n, f) => n + f.entries, 0);
+  // A nudge on the other lists, once some guess has become a habit.
+  const habits = guesses
+    .filter((f) => f.entries >= HABIT_ENTRIES)
+    .sort((a, b) => b.entries - a.entries);
+  const [nudgeSeen, setNudgeSeen] = useRemembered(
+    'eats.foods.guessNudge',
+    '',
+    () => localStorage,
+  );
+  const nudgeKey = habits.map((f) => f.id).join(',');
+  const nudge = !guessing && habits.length > 0 && nudgeSeen !== nudgeKey;
   const shown = foods.filter((f) => keep(f) && matches(f, words)).sort(order.compare);
   const picked = foods.filter((f) => selected?.has(f.id));
 
@@ -282,8 +303,61 @@ export function Foods() {
             })}
           </div>
 
+          {nudge && (
+            <div className="bg-card mb-3 flex items-center gap-2 rounded-2xl py-1 pr-1 pl-3">
+              <StatusIcon status="estimated" decorative />
+              <button
+                type="button"
+                onClick={() => setFilter('estimated')}
+                className="text-muted min-h-11 min-w-0 flex-1 text-left text-[13px]"
+              >
+                <span className="text-ink">
+                  {habits.length === 1
+                    ? `${habits[0]!.name} is a guess`
+                    : `${habits.length} guesses`}
+                </span>{' '}
+                you eat often. Weigh or scan {habits.length === 1 ? 'it' : 'them'}?
+              </button>
+              <button
+                type="button"
+                onClick={() => setNudgeSeen(nudgeKey)}
+                aria-label="Not now"
+                className="text-faint grid size-11 shrink-0 place-items-center"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden
+                >
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          {guessing && loggedGuesses > 0 && (
+            <p className="text-muted mb-2 text-[13px]">
+              Guesses are{' '}
+              <span className="text-ink nums">
+                {Math.max(
+                  1,
+                  Math.round((loggedGuesses / Math.max(loggedAll, 1)) * 100),
+                )}
+                %
+              </span>{' '}
+              of what you log. Most eaten first: correcting one near the top makes the
+              most days right.
+            </p>
+          )}
+
           <div className="mb-2 flex items-center justify-between gap-2">
-            <label className="text-muted flex items-center gap-2 text-[13px]">
+            <label
+              className={`text-muted flex items-center gap-2 text-[13px] ${guessing ? 'invisible' : ''}`}
+            >
               Sort
               <select
                 value={order.key}

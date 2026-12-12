@@ -6,11 +6,12 @@ import {
   type LogEntryResponse,
   type Meal,
 } from '@eats/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Sheet } from './Sheet.tsx';
 import { Button, ErrorNote, EstimatedMark, OneOffMark, Field, Toggle } from './ui.tsx';
 import { api, ApiError } from '../lib/api.ts';
+import { removeEntry } from '../lib/pendingRemoval.ts';
 import { useLogMutations } from '../lib/queries.ts';
 
 /**
@@ -52,7 +53,8 @@ export function EntrySheet({
   const retimed = time !== clockOf(entry.eatenAt) || loggedOn !== entry.loggedOn;
   const eatenAt =
     retimed && time ? new Date(`${loggedOn}T${time}`).toISOString() : undefined;
-  const { update, copy, remove } = useLogMutations(date);
+  const { update, copy } = useLogMutations(date);
+  const qc = useQueryClient();
 
   // Fetched for the portion chips and a live preview; the server recomputes
   // the stored values from the food regardless.
@@ -65,8 +67,7 @@ export function EntrySheet({
   const valid = Number.isFinite(value) && value > 0;
   const factor = valid ? value / 100 : 0;
   const moved = loggedOn !== entry.loggedOn;
-  const [removing, setRemoving] = useState(false);
-  const busy = update.isPending || copy.isPending || remove.isPending;
+  const busy = update.isPending || copy.isPending;
 
   const error = [update.error, copy.error].find((e) => e instanceof ApiError);
 
@@ -227,22 +228,17 @@ export function EntrySheet({
             {copy.isPending ? 'Copying…' : 'Duplicate to this day and meal'}
           </Button>
 
-          {/* Armed first: it cannot be undone, and the button sits under
-              the two you use most. */}
+          {/* Goes at once; a notice offers Undo for a few seconds. */}
           <Button
             variant="danger"
             className="w-full"
             disabled={busy}
             onClick={() => {
-              if (!removing) {
-                setRemoving(true);
-                return;
-              }
-              remove.mutate(entry.id);
+              removeEntry(qc, entry, date);
               onClose();
             }}
           >
-            {removing ? 'Tap again to remove' : 'Remove from the log'}
+            Remove from the log
           </Button>
         </div>
       </div>

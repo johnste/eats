@@ -1,5 +1,6 @@
 import { type ComponentType, lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { UndoToast } from './components/UndoToast.tsx';
 import { UpdatePrompt } from './components/UpdatePrompt.tsx';
 import { TabBar } from './components/TabBar.tsx';
 import { Button, Spinner } from './components/ui.tsx';
@@ -112,6 +113,7 @@ function Shell() {
         </Suspense>
       </div>
       <TabBar />
+      <UndoToast />
       <UpdatePrompt />
     </>
   );
