@@ -228,6 +228,8 @@ export const createLogBody = z.object({
   loggedOn: dateKey,
   /** The weight is a guess, not weighed. */
   gramsEstimated: z.boolean().optional(),
+  /** When it was eaten; now if left out. */
+  eatenAt: z.iso.datetime({ offset: true }).optional(),
 });
 
 /** Several entries at once, all or nothing -- one weighed sandwich. */
@@ -242,6 +244,7 @@ export const updateLogBody = z.object({
   loggedOn: dateKey.optional(),
   /** Left out, a changed amount counts as weighed. */
   gramsEstimated: z.boolean().optional(),
+  eatenAt: z.iso.datetime({ offset: true }).optional(),
 });
 
 export const macrosResponse = z.object({
@@ -257,8 +260,8 @@ export const logEntryResponse = macrosResponse.extend({
   grams: z.number(),
   gramsEstimated: z.boolean(),
   loggedOn: dateKey,
-  /** When it was put on the log, which says what was eaten together. */
-  createdAt: z.iso.datetime(),
+  /** When it was eaten, near enough: when it was logged, unless corrected. */
+  eatenAt: z.iso.datetime(),
   food: z.object({
     id: z.string(),
     name: z.string(),

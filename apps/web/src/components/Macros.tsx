@@ -110,6 +110,8 @@ function MacroTile({
   scale,
   color,
   warnOver,
+  over: overGiven,
+  unit = 'g',
   selected,
   onSelect,
 }: {
@@ -120,10 +122,13 @@ function MacroTile({
   scale: number;
   color: string;
   warnOver: boolean;
+  /** Decided by the caller instead, as calories are. */
+  over?: boolean;
+  unit?: string;
   selected: boolean;
   onSelect: () => void;
 }) {
-  const over = warnOver && target !== null && value > target;
+  const over = overGiven ?? (warnOver && target !== null && value > target);
   return (
     <button
       type="button"
@@ -131,10 +136,10 @@ function MacroTile({
       aria-pressed={selected}
       aria-label={
         target === null
-          ? `${label}: ${round(value)} g`
-          : `${label}: ${round(value)} of ${round(target)} g`
+          ? `${label}: ${round(value)} ${unit}`
+          : `${label}: ${round(value)} of ${round(target)} ${unit}`
       }
-      className={`press min-w-0 rounded-xl px-2.5 py-2.5 text-left ${
+      className={`press min-w-0 rounded-xl px-2 py-2.5 text-left ${
         selected ? 'bg-raised' : ''
       }`}
     >
@@ -143,15 +148,18 @@ function MacroTile({
       >
         {label}
       </span>
+      {/* Four to a line on a phone, so the target goes under the figure
+          rather than beside it. */}
       <span
-        className={`figure mt-0.5 mb-2 block text-[15px] whitespace-nowrap ${
+        className={`figure mt-0.5 block text-[15px] leading-tight whitespace-nowrap ${
           over ? 'text-danger' : 'text-ink'
         }`}
       >
-        {round(value)}
-        <span className="text-faint text-[11px]">
-          {target !== null && `/${round(target)}`} g
-        </span>
+        {Math.round(value)}
+        <span className="text-faint text-[10px]"> {unit}</span>
+      </span>
+      <span className="figure text-faint mb-2 block truncate text-[10px]">
+        {target === null ? '\u00a0' : `of ${Math.round(target)}`}
       </span>
       <Meter
         fill={scale > 0 ? value / scale : 0}
@@ -165,8 +173,8 @@ function MacroTile({
 const MACROS = ['proteinG', 'carbsG', 'fatG'] as const;
 
 /**
- * Calories are the headline, so they get the large figure and the wide bar;
- * the macros stand underneath, side by side, to be compared with each other.
+ * Calories and the three macros, side by side on one line, each with a bar
+ * towards its target; how much is left of the day's calories above them.
  */
 export function DaySummary({
   totals,
@@ -196,65 +204,37 @@ export function DaySummary({
   const alarmed = maintenance === null ? overGoal : overMaintenance;
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="figure text-ink text-4xl leading-none font-medium">
-          {kcal}
-          <span className="text-muted ml-1.5 text-sm font-normal">
-            {target === null ? 'kcal' : `/ ${target} kcal`}
+    <div className="space-y-1">
+      {remaining !== null && (
+        <p className="figure flex flex-wrap justify-end gap-x-3 text-[12px]">
+          <span className={alarmed ? 'text-danger' : 'text-muted'}>
+            {remaining < 0
+              ? `${Math.abs(remaining)} over goal`
+              : `${remaining} kcal left`}
           </span>
+          {overGoal && maintenance !== null && (
+            <span className={overMaintenance ? 'text-danger' : 'text-faint'}>
+              {overMaintenance
+                ? `${kcal - maintenance} over maintenance`
+                : `${maintenance - kcal} under maintenance`}
+            </span>
+          )}
         </p>
-        {remaining !== null && (
-          <div className="shrink-0 text-right">
-            <p
-              className={`figure text-[13px] font-medium ${
-                alarmed ? 'text-danger' : 'text-muted'
-              }`}
-            >
-              {remaining < 0 ? `${Math.abs(remaining)} over goal` : `${remaining} left`}
-            </p>
-            {overGoal && maintenance !== null && (
-              <p
-                className={`figure text-[11px] ${
-                  overMaintenance ? 'text-danger' : 'text-faint'
-                }`}
-              >
-                {overMaintenance
-                  ? `${kcal - maintenance} over maintenance`
-                  : `${maintenance - kcal} under maintenance`}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onFocus('kcal')}
-        aria-pressed={focus === 'kcal'}
-        // Padding, not a taller bar: the mark stays 8px while the thing
-        // your thumb has to find is 44.
-        // 18px either side of an 8px bar is exactly 44.
-        className="block w-full py-[18px]"
-        aria-label={
-          target === null
-            ? `${kcal} calories, no goal set`
-            : `${kcal} of ${target} calories` +
-              (overGoal && maintenance !== null
-                ? overMaintenance
-                  ? `, ${kcal - maintenance} over maintenance`
-                  : `, still ${maintenance - kcal} under maintenance`
-                : '')
-        }
-      >
-        <Meter
-          fill={target && target > 0 ? kcal / target : 0}
-          color={alarmed ? 'var(--color-danger)' : 'var(--color-mark)'}
-          className="h-2"
+      )}
+      <div className="-mx-2 grid grid-cols-4 gap-1">
+        <MacroTile
+          label="Calories"
+          value={kcal}
+          target={target}
+          scale={target ?? kcal}
+          color="var(--color-mark)"
+          warnOver
+          // Over goal but under maintenance is reported above, not flagged.
+          over={alarmed}
+          unit="kcal"
+          selected={focus === 'kcal'}
+          onSelect={() => onFocus('kcal')}
         />
-      </button>
-
-      <div className="-mx-2.5 grid grid-cols-3 gap-1">
         {MACROS.map((key) => (
           <MacroTile
             key={key}

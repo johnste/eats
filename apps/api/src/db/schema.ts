@@ -215,6 +215,12 @@ export const logEntries = pgTable(
      * scale. Separate from foods.estimated, which is about the food's values.
      */
     gramsEstimated: boolean('grams_estimated').notNull().default(false),
+    /**
+     * When it was eaten, as best anyone knows: when it was logged unless
+     * corrected. Places a snack between the meals, and groups what was eaten
+     * together.
+     */
+    eatenAt: timestamp('eaten_at', { withTimezone: true }).notNull().defaultNow(),
     kcal: real('kcal').notNull(),
     proteinG: real('protein_g').notNull(),
     carbsG: real('carbs_g').notNull(),

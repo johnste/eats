@@ -4,7 +4,7 @@ import { sittings } from '@eats/shared';
 
 describe('sittings', () => {
   const at = (...minutes: number[]) =>
-    minutes.map((m) => ({ createdAt: new Date(m * 60_000).toISOString(), m }));
+    minutes.map((m) => ({ eatenAt: new Date(m * 60_000).toISOString(), m }));
   const split = (...minutes: number[]) =>
     sittings(at(...minutes)).map((g) => g.map((e) => e.m));
 

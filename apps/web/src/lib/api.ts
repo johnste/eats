@@ -122,6 +122,7 @@ export const api = {
       meal?: string;
       loggedOn?: string;
       gramsEstimated?: boolean;
+      eatenAt?: string;
     },
   ) => send<LogEntryResponse>('PATCH', `/log/${id}`, body),
   deleteEntry: (id: string) => send<{ ok: boolean }>('DELETE', `/log/${id}`),

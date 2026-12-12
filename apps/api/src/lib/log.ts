@@ -67,7 +67,7 @@ export interface DayEntry extends Macros {
   grams: number;
   gramsEstimated: boolean;
   loggedOn: string;
-  createdAt: string;
+  eatenAt: string;
   food: {
     id: string;
     name: string;
@@ -88,7 +88,7 @@ export async function entriesForRange(
     .from(logEntries)
     .innerJoin(foods, eq(foods.id, logEntries.foodId))
     .where(and(eq(logEntries.userId, userId), between(logEntries.loggedOn, from, to)))
-    .orderBy(asc(logEntries.loggedOn), asc(logEntries.createdAt));
+    .orderBy(asc(logEntries.loggedOn), asc(logEntries.eatenAt));
 
   return rows.map(({ entry, food }) => ({
     id: entry.id,
@@ -96,7 +96,7 @@ export async function entriesForRange(
     grams: entry.grams,
     gramsEstimated: entry.gramsEstimated,
     loggedOn: entry.loggedOn,
-    createdAt: entry.createdAt.toISOString(),
+    eatenAt: entry.eatenAt.toISOString(),
     kcal: entry.kcal,
     proteinG: entry.proteinG,
     carbsG: entry.carbsG,

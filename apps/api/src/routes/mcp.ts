@@ -130,6 +130,8 @@ export const logArgs = z.object({
   estimated: z.boolean().optional(),
   /** The weight is a guess, not weighed. */
   gramsEstimated: z.boolean().optional(),
+  /** When it was eaten, ISO 8601 with offset; now if left out. */
+  eatenAt: z.iso.datetime({ offset: true }).optional(),
   kcal100g: z.number().min(0).max(900).optional(),
   protein100g: z.number().min(0).max(100).optional(),
   carbs100g: z.number().min(0).max(100).optional(),
@@ -151,6 +153,8 @@ export const dishArgs = z.object({
   /** Guesses unless said otherwise: that is what a dish nearly always is. */
   estimated: z.boolean().default(true),
   gramsEstimated: z.boolean().default(true),
+  /** When it was eaten, ISO 8601 with offset; now if left out. */
+  eatenAt: z.iso.datetime({ offset: true }).optional(),
 });
 
 /** Why a dish can't be what was described, or null. */
@@ -182,6 +186,8 @@ export const moveArgs = z.object({
   date: dayArg,
   grams: z.number().positive().max(5000).optional(),
   gramsEstimated: z.boolean().optional(),
+  /** When it was eaten, ISO 8601 with offset; now if left out. */
+  eatenAt: z.iso.datetime({ offset: true }).optional(),
 });
 
 export const deleteArgs = z.object({ entryId: z.uuid() });
@@ -300,6 +306,13 @@ export const TOOLS = [
             'When creating a food: true if the per-100g values are your ' +
             'estimate rather than read from a label or a database.',
         },
+        eatenAt: {
+          type: 'string',
+          description:
+            "When it was eaten, ISO 8601 with the user's UTC offset, e.g. " +
+            '"2026-12-12T15:30:00+01:00". Leave out to mean now. Give it when ' +
+            'the user says when they ate, or it was clearly earlier.',
+        },
         gramsEstimated: {
           type: 'boolean',
           description:
@@ -365,6 +378,13 @@ export const TOOLS = [
             'Whether the macros are a guess. Defaults to true; false when they ' +
             'were stated, as on a menu.',
         },
+        eatenAt: {
+          type: 'string',
+          description:
+            "When it was eaten, ISO 8601 with the user's UTC offset, e.g. " +
+            '"2026-12-12T15:30:00+01:00". Leave out to mean now. Give it when ' +
+            'the user says when they ate, or it was clearly earlier.',
+        },
         gramsEstimated: {
           type: 'boolean',
           description:
@@ -429,6 +449,13 @@ export const TOOLS = [
         },
         date: { type: 'string', description: 'Move it to this day (YYYY-MM-DD)' },
         grams: { type: 'number', description: 'Correct the amount' },
+        eatenAt: {
+          type: 'string',
+          description:
+            "When it was eaten, ISO 8601 with the user's UTC offset, e.g. " +
+            '"2026-12-12T15:30:00+01:00". Leave out to mean now. Give it when ' +
+            'the user says when they ate, or it was clearly earlier.',
+        },
         gramsEstimated: {
           type: 'boolean',
           description:
@@ -671,6 +698,7 @@ async function callTool(
         meal: a.meal as Meal,
         grams: a.grams,
         gramsEstimated: a.gramsEstimated,
+        ...(a.eatenAt ? { eatenAt: new Date(a.eatenAt) } : {}),
         ...snapshot,
       });
       return snapshot;
@@ -801,6 +829,7 @@ async function callTool(
       meal: a.meal as Meal,
       grams: a.grams,
       gramsEstimated: a.gramsEstimated ?? false,
+      ...(a.eatenAt ? { eatenAt: new Date(a.eatenAt) } : {}),
       kcal: macros.kcal,
       proteinG: macros.proteinG,
       carbsG: macros.carbsG,
@@ -855,7 +884,7 @@ async function callTool(
         .map(
           (e) =>
             `  ${e.food.name}${e.food.oneOff ? ' (one-off)' : ''}${e.food.estimated ? ' (values estimated)' : ''} — ` +
-            `${describeGrams(e.grams, e.gramsEstimated)}, ${Math.round(e.kcal)} kcal` +
+            `${describeGrams(e.grams, e.gramsEstimated)}, ${Math.round(e.kcal)} kcal, eaten ${e.eatenAt}` +
             (editable ? ` [id ${e.id}]` : ''),
         )
         .join('\n')}`;
@@ -1013,7 +1042,14 @@ async function callTool(
 
     await db
       .update(logEntries)
-      .set({ loggedOn, meal, grams, gramsEstimated, ...macros })
+      .set({
+        loggedOn,
+        meal,
+        grams,
+        gramsEstimated,
+        ...(move.eatenAt ? { eatenAt: new Date(move.eatenAt) } : {}),
+        ...macros,
+      })
       .where(eq(logEntries.id, a.entryId));
 
     return text(

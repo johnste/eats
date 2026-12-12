@@ -70,6 +70,7 @@ export const exportRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           carbsG: logEntries.carbsG,
           fatG: logEntries.fatG,
           loggedAt: logEntries.createdAt,
+          eatenAt: logEntries.eatenAt,
           foodId: logEntries.foodId,
           foodName: foods.name,
           foodBrand: foods.brand,

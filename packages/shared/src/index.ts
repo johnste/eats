@@ -5,3 +5,4 @@ export * from './estimated.ts';
 export * from './suggest.ts';
 export * from './search.ts';
 export * from './sittings.ts';
+export * from './balance.ts';

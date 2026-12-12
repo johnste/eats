@@ -81,6 +81,9 @@
   --color-one-off: oklch(0.8 0.13 48);
   --color-hidden: oklch(0.78 0.12 325);
 
+  /* The dot beside an entry whose calories are mostly protein. */
+  --color-lean: oklch(0.78 0.15 150);
+
   --color-danger: oklch(0.7 0.17 22);
 
   --radius-card: 1.25rem;

@@ -1,6 +1,7 @@
 import {
   addDays,
   MEALS,
+  balanceOf,
   round,
   sittings,
   toDateKey,
@@ -120,7 +121,7 @@ function daySections(
     at: MEAL_AT[meal],
   }));
   const snacks = sittings(meals.snack ?? []);
-  if (snacks.length === 1 && toDateKey(new Date(snacks[0]![0]!.createdAt)) !== date)
+  if (snacks.length === 1 && toDateKey(new Date(snacks[0]![0]!.eatenAt)) !== date)
     // Filled in afterwards: no time to place it by, and one section is Snacks.
     placed.push({
       key: 'snack',
@@ -131,7 +132,7 @@ function daySections(
     });
   else
     for (const group of snacks) {
-      const logged = new Date(group[0]!.createdAt);
+      const logged = new Date(group[0]!.eatenAt);
       const today = toDateKey(logged) === date;
       placed.push({
         key: `snack-${group[0]!.id}`,
@@ -373,7 +374,9 @@ export function Today() {
                         </h2>
                         <SnackAdd onClick={addSnack} />
                       </div>
-                      {open && tiles}
+                      {/* Open, a line closes it off, so the meal below starts
+                          clearly on its own. */}
+                      {open && <div className="border-line mb-1 border-b">{tiles}</div>}
                     </section>
                   );
                 }
@@ -534,15 +537,16 @@ function EntryTile({
         <span className="text-ink truncate text-[13px] leading-snug">
           {entry.food.name}
         </span>
-        <span className="flex items-baseline justify-between gap-2 text-[11px]">
+        <span className="flex items-center gap-1.5 text-[11px]">
           {/* The marks live here rather than after the name, which is cut
               short when long and would take them with it. */}
-          <span className="text-faint nums flex min-w-0 items-center truncate">
+          <span className="text-faint nums mr-auto flex min-w-0 items-center truncate">
             <AboutMark show={entry.gramsEstimated} />
             {round(entry.grams)} g
             <OneOffMark show={entry.food.oneOff} />
             <EstimatedMark show={entry.food.estimated} />
           </span>
+          <BalanceDot entry={entry} />
           <span
             className="figure shrink-0 text-[12px]"
             style={{ color: focus === 'kcal' ? 'var(--color-muted)' : meta.color }}
@@ -553,6 +557,29 @@ function EntryTile({
         </span>
       </button>
     </li>
+  );
+}
+
+const BALANCE = {
+  lean: { color: 'var(--color-lean)', label: 'Protein-led' },
+  mixed: { color: 'var(--color-faint)', label: 'Mixed' },
+  heavy: { color: 'var(--color-danger)', label: 'Mostly fat or carbs' },
+} as const;
+
+/**
+ * Where an entry's calories come from, as one dot: green when protein leads,
+ * red when fat or carbohydrate swamps it, grey between.
+ */
+function BalanceDot({ entry }: { entry: LogEntryResponse }) {
+  const { color, label } = BALANCE[balanceOf(entry)];
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="size-1.5 shrink-0 rounded-full"
+      style={{ background: color }}
+    />
   );
 }
 

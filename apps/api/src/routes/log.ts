@@ -100,7 +100,14 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
     },
     async (req, reply) => {
       const user = await requireUser(req);
-      const { foodId, grams, meal, loggedOn, gramsEstimated = false } = req.body;
+      const {
+        foodId,
+        grams,
+        meal,
+        loggedOn,
+        gramsEstimated = false,
+        eatenAt,
+      } = req.body;
 
       const [food] = await db.select().from(foods).where(eq(foods.id, foodId)).limit(1);
       if (!food) return reply.status(404).send({ error: 'No such food.' });
@@ -115,6 +122,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           meal,
           grams,
           gramsEstimated,
+          ...(eatenAt ? { eatenAt: new Date(eatenAt) } : {}),
           kcal: macros.kcal,
           proteinG: macros.proteinG,
           carbsG: macros.carbsG,
@@ -129,7 +137,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         grams: row.grams,
         gramsEstimated: row.gramsEstimated,
         loggedOn: row.loggedOn,
-        createdAt: row.createdAt.toISOString(),
+        eatenAt: row.eatenAt.toISOString(),
         kcal: row.kcal,
         proteinG: row.proteinG,
         carbsG: row.carbsG,
@@ -183,6 +191,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
               meal: e.meal,
               grams: e.grams,
               gramsEstimated: e.gramsEstimated ?? false,
+              ...(e.eatenAt ? { eatenAt: new Date(e.eatenAt) } : {}),
               kcal: macros.kcal,
               proteinG: macros.proteinG,
               carbsG: macros.carbsG,
@@ -200,7 +209,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           grams: row.grams,
           gramsEstimated: row.gramsEstimated,
           loggedOn: row.loggedOn,
-          createdAt: row.createdAt.toISOString(),
+          eatenAt: row.eatenAt.toISOString(),
           kcal: row.kcal,
           proteinG: row.proteinG,
           carbsG: row.carbsG,
@@ -257,6 +266,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
           gramsEstimated,
           meal,
           loggedOn,
+          ...(req.body.eatenAt ? { eatenAt: new Date(req.body.eatenAt) } : {}),
           kcal: macros.kcal,
           proteinG: macros.proteinG,
           carbsG: macros.carbsG,
@@ -274,7 +284,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         grams: row.grams,
         gramsEstimated: row.gramsEstimated,
         loggedOn: row.loggedOn,
-        createdAt: row.createdAt.toISOString(),
+        eatenAt: row.eatenAt.toISOString(),
         kcal: row.kcal,
         proteinG: row.proteinG,
         carbsG: row.carbsG,

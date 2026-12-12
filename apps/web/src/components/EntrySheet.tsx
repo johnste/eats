@@ -20,6 +20,12 @@ import { useLogMutations } from '../lib/queries.ts';
  * and logs the same food again at the chosen day and meal -- which is the
  * quicker path for something eaten on several days running.
  */
+/** "15:05", in local time. */
+const clockOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
 export function EntrySheet({
   entry,
   date,
@@ -38,6 +44,14 @@ export function EntrySheet({
   };
   const [meal, setMeal] = useState<Meal>(entry.meal);
   const [loggedOn, setLoggedOn] = useState(entry.loggedOn);
+  // When it was eaten, as a time of day on the entry's day. Rarely exact --
+  // it is when it was logged until corrected -- but close is what is needed.
+  const [time, setTime] = useState(() => clockOf(entry.eatenAt));
+  // Only sent when it would change something, so a stored time nobody
+  // touched is kept to the second.
+  const retimed = time !== clockOf(entry.eatenAt) || loggedOn !== entry.loggedOn;
+  const eatenAt =
+    retimed && time ? new Date(`${loggedOn}T${time}`).toISOString() : undefined;
   const { update, copy, remove } = useLogMutations(date);
 
   // Fetched for the portion chips and a live preview; the server recomputes
@@ -120,7 +134,7 @@ export function EntrySheet({
           </div>
         </fieldset>
 
-        <div>
+        <div className="grid grid-cols-[1fr_auto] gap-3">
           <Field
             label="Date"
             type="date"
@@ -128,7 +142,14 @@ export function EntrySheet({
             max={toDateKey()}
             onChange={(e) => setLoggedOn(e.target.value || entry.loggedOn)}
           />
-          <div className="mt-2 flex gap-2">
+          <Field
+            label="Eaten at"
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="w-28"
+          />
+          <div className="col-span-2 -mt-1 flex gap-2">
             {[
               ['Yesterday', addDays(toDateKey(), -1)],
               ['Today', toDateKey()],
@@ -175,6 +196,7 @@ export function EntrySheet({
                   gramsEstimated: guessed,
                   meal,
                   loggedOn,
+                  eatenAt,
                 },
                 { onSuccess: onClose },
               )
@@ -195,6 +217,8 @@ export function EntrySheet({
                   gramsEstimated: guessed,
                   meal,
                   loggedOn,
+                  // A copy is eaten when you say, or now.
+                  ...(retimed && eatenAt ? { eatenAt } : {}),
                 },
                 { onSuccess: onClose },
               )
