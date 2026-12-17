@@ -305,9 +305,24 @@ export function Today() {
                 );
 
                 if (meal === 'snack') {
-                  // A thin line between the meals, folded until opened: a
-                  // snack is worth a glance, not a panel.
-                  const open = entries.length > 0 && openSnacks.includes(key);
+                  const gap = Number(key.slice(6));
+                  if (!entries.length) {
+                    const after = ['breakfast', 'lunch', 'dinner'][gap];
+                    return (
+                      <section key={key} ref={drag.register(key, meal)}>
+                        <button
+                          type="button"
+                          onClick={() => addSnack(gap)}
+                          aria-label={`Add a snack after ${after}`}
+                          className={`text-muted hover:text-accent active:bg-accent-soft flex min-h-7 w-full items-center justify-center gap-1 rounded-lg text-xs ${targeted ? 'bg-accent-soft' : ''}`}
+                        >
+                          <span aria-hidden>+</span> Add a snack
+                        </button>
+                      </section>
+                    );
+                  }
+
+                  const open = openSnacks.includes(key);
                   return (
                     <section
                       key={key}
@@ -323,38 +338,25 @@ export function Today() {
                                 open ? prev.filter((k) => k !== key) : [...prev, key],
                               )
                             }
-                            disabled={entries.length === 0}
-                            aria-expanded={entries.length > 0 ? open : undefined}
+                            aria-expanded={open}
                             aria-controls={`${key}-entries`}
                             className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
                           >
                             <span className="bg-line h-px w-3 shrink-0" aria-hidden />
-                            <span
-                              className={`shrink-0 ${
-                                entries.length > 0
-                                  ? 'text-muted font-medium'
-                                  : 'text-faint'
-                              }`}
-                            >
-                              Snack
-                            </span>
+                            <span className="text-muted shrink-0 font-medium">Snack</span>
                             {/* What was in it, so it often need not be opened. */}
                             <span className="text-faint min-w-0 flex-1 truncate">
                               {open ? '' : entries.map((e) => e.food.name).join(', ')}
                             </span>
-                            {entries.length > 0 && (
-                              <span
-                                className="figure shrink-0 text-xs"
-                                style={{ color: meta.color }}
-                              >
-                                {total} {meta.unit}
-                              </span>
-                            )}
+                            <span
+                              className="figure shrink-0 text-xs"
+                              style={{ color: meta.color }}
+                            >
+                              {total} {meta.unit}
+                            </span>
                             <svg
                               viewBox="0 0 24 24"
-                              className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''} ${
-                                entries.length > 0 ? '' : 'invisible'
-                              }`}
+                              className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
                               fill="none"
                               stroke="currentColor"
                               strokeWidth="2.5"
@@ -366,7 +368,7 @@ export function Today() {
                             </svg>
                           </button>
                         </h2>
-                        <SnackAdd onClick={() => addSnack(Number(key.slice(6)))} />
+                        <SnackAdd onClick={() => addSnack(gap)} />
                       </div>
                       {/* Open, a line closes it off, so the meal below starts
                           clearly on its own. */}
