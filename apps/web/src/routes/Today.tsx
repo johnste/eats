@@ -9,6 +9,7 @@ import {
 } from '@eats/shared';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { CheatDay } from '../components/CheatDay.tsx';
 import { DayTimeline } from '../components/DayTimeline.tsx';
 import { EntrySheet } from '../components/EntrySheet.tsx';
 import {
@@ -177,6 +178,16 @@ export function Today() {
     ? Object.values(day.data.meals).flatMap((list) => list?.map((e) => e.id) ?? [])
     : [];
 
+  // Keyed by day, so a question left open does not follow you to another one.
+  const cheatDay = day.data && (
+    <CheatDay
+      key={date}
+      date={date}
+      on={day.data.cheatDay}
+      hasEntries={entryIds.length > 0}
+    />
+  );
+
   // Into the gap it was asked for: now, if now falls in it, or else a time
   // in the middle of it.
   const addSnack = (gap: number) => {
@@ -250,215 +261,229 @@ export function Today() {
 
         {day.data && (
           <div className="space-y-3">
-            <Card>
-              <DaySummary
-                totals={day.data.totals}
-                goal={day.data.goal}
-                maintenance={maintenance}
-                focus={focus}
-                onFocus={setFocus}
-              />
-              <DayTimeline
-                entries={Object.values(day.data.meals).flatMap((list) => list ?? [])}
-                date={date}
-              />
-            </Card>
+            {day.data.cheatDay ? (
+              cheatDay
+            ) : (
+              <Card>
+                <DaySummary
+                  totals={day.data.totals}
+                  goal={day.data.goal}
+                  maintenance={maintenance}
+                  focus={focus}
+                  onFocus={setFocus}
+                />
+                <DayTimeline
+                  entries={Object.values(day.data.meals).flatMap((list) => list ?? [])}
+                  date={date}
+                />
+              </Card>
+            )}
 
             {/* Each meal and snack a panel of its own, so where one ends and
                 the next begins is never in doubt. */}
             <div className="space-y-2">
-              {daySections(day.data.meals, date).map(({ key, meal, entries }) => {
-                const meta = MACRO_META[focus];
-                // Summed from the entries' own snapshots, so a meal total always
-                // equals the numbers listed beneath it.
-                const total = round(
-                  entries.reduce((a, e) => a + e[focus], 0),
-                  focus === 'kcal' ? 0 : 1,
-                );
-                const targeted =
-                  drag.state !== null &&
-                  drag.state.over === meal &&
-                  drag.state.from !== meal;
-                const tiles = (
-                  <ul id={`${key}-entries`} className="grid grid-cols-2 gap-1.5 pb-2">
-                    {entries.map((entry) => (
-                      <EntryTile
-                        key={entry.id}
-                        entry={entry}
-                        focus={focus}
-                        arriving={isArriving(date, entryIds, entry.id)}
-                        dragging={drag.state?.entryId === entry.id}
-                        dragProps={drag.rowProps({
-                          id: entry.id,
-                          label: entry.food.name,
-                          meal,
-                        })}
-                        onOpen={() => {
-                          // The press that ended a drag must not also open
-                          // the sheet behind it.
-                          if (drag.consumeClick()) return;
-                          setEditing(entry);
-                        }}
-                      />
-                    ))}
-                  </ul>
-                );
+              {/* On a cheat day only what was logged anyway: a column of empty
+                  meals would be asking for exactly what it is a day off from. */}
+              {daySections(day.data.meals, date)
+                .filter((s) => !day.data.cheatDay || s.entries.length > 0)
+                .map(({ key, meal, entries }) => {
+                  const meta = MACRO_META[focus];
+                  // Summed from the entries' own snapshots, so a meal total always
+                  // equals the numbers listed beneath it.
+                  const total = round(
+                    entries.reduce((a, e) => a + e[focus], 0),
+                    focus === 'kcal' ? 0 : 1,
+                  );
+                  const targeted =
+                    drag.state !== null &&
+                    drag.state.over === meal &&
+                    drag.state.from !== meal;
+                  const tiles = (
+                    <ul id={`${key}-entries`} className="grid grid-cols-2 gap-1.5 pb-2">
+                      {entries.map((entry) => (
+                        <EntryTile
+                          key={entry.id}
+                          entry={entry}
+                          focus={focus}
+                          arriving={isArriving(date, entryIds, entry.id)}
+                          dragging={drag.state?.entryId === entry.id}
+                          dragProps={drag.rowProps({
+                            id: entry.id,
+                            label: entry.food.name,
+                            meal,
+                          })}
+                          onOpen={() => {
+                            // The press that ended a drag must not also open
+                            // the sheet behind it.
+                            if (drag.consumeClick()) return;
+                            setEditing(entry);
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  );
 
-                if (meal === 'snack') {
-                  const gap = Number(key.slice(6));
-                  if (!entries.length) {
-                    const after = ['breakfast', 'lunch', 'dinner'][gap];
+                  if (meal === 'snack') {
+                    const gap = Number(key.slice(6));
+                    if (!entries.length) {
+                      const after = ['breakfast', 'lunch', 'dinner'][gap];
+                      return (
+                        <section key={key} ref={drag.register(key, meal)}>
+                          <button
+                            type="button"
+                            onClick={() => addSnack(gap)}
+                            aria-label={`Add a snack after ${after}`}
+                            className={`text-muted hover:text-accent active:bg-accent-soft flex min-h-7 w-full items-center justify-center gap-1 rounded-lg text-xs ${targeted ? 'bg-accent-soft' : ''}`}
+                          >
+                            <span aria-hidden>+</span> Add a snack
+                          </button>
+                        </section>
+                      );
+                    }
+
+                    const open = openSnacks.includes(key);
                     return (
-                      <section key={key} ref={drag.register(key, meal)}>
-                        <button
-                          type="button"
-                          onClick={() => addSnack(gap)}
-                          aria-label={`Add a snack after ${after}`}
-                          className={`text-muted hover:text-accent active:bg-accent-soft flex min-h-7 w-full items-center justify-center gap-1 rounded-lg text-xs ${targeted ? 'bg-accent-soft' : ''}`}
-                        >
-                          <span aria-hidden>+</span> Add a snack
-                        </button>
+                      <section
+                        key={key}
+                        ref={drag.register(key, meal)}
+                        className={`rounded-card px-2 ${targeted ? 'bg-accent-soft' : ''}`}
+                      >
+                        <div className="flex items-center">
+                          <h2 className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenSnacks((prev) =>
+                                  open ? prev.filter((k) => k !== key) : [...prev, key],
+                                )
+                              }
+                              aria-expanded={open}
+                              aria-controls={`${key}-entries`}
+                              className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
+                            >
+                              <span className="bg-line h-px w-3 shrink-0" aria-hidden />
+                              <span className="text-muted shrink-0 font-medium">
+                                Snack
+                              </span>
+                              {/* What was in it, so it often need not be opened. */}
+                              <span className="text-faint min-w-0 flex-1 truncate">
+                                {open ? '' : entries.map((e) => e.food.name).join(', ')}
+                              </span>
+                              <span
+                                className="figure shrink-0 text-xs"
+                                style={{ color: meta.color }}
+                              >
+                                {total} {meta.unit}
+                              </span>
+                              <svg
+                                viewBox="0 0 24 24"
+                                className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden
+                              >
+                                <path d="M6 9l6 6 6-6" />
+                              </svg>
+                            </button>
+                          </h2>
+                          <SnackAdd onClick={() => addSnack(gap)} />
+                        </div>
+                        {/* Open, a line closes it off, so the meal below starts
+                          clearly on its own. */}
+                        {open && (
+                          <div className="border-line mb-1 border-b">{tiles}</div>
+                        )}
                       </section>
                     );
                   }
 
-                  const open = openSnacks.includes(key);
+                  const split = {
+                    proteinG: entries.reduce((a, e) => a + e.proteinG, 0),
+                    carbsG: entries.reduce((a, e) => a + e.carbsG, 0),
+                    fatG: entries.reduce((a, e) => a + e.fatG, 0),
+                  };
+                  const foldable = entries.length > 0;
+                  const folded = foldable && collapsed.includes(meal);
+
                   return (
                     <section
                       key={key}
                       ref={drag.register(key, meal)}
-                      className={`rounded-card px-2 ${targeted ? 'bg-accent-soft' : ''}`}
+                      className={`rounded-card px-3 py-1 ${
+                        targeted ? 'bg-accent-soft' : 'bg-card'
+                      }`}
                     >
-                      <div className="flex items-center">
-                        <h2 className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-3 pl-1">
+                        {/* Heading wrapping a button is the accordion pattern:
+                          the heading stays a heading for anything outlining
+                          the page, and the button is what gets pressed. */}
+                        <h2 className="shrink-0 text-sm font-semibold">
                           <button
                             type="button"
-                            onClick={() =>
-                              setOpenSnacks((prev) =>
-                                open ? prev.filter((k) => k !== key) : [...prev, key],
-                              )
-                            }
-                            aria-expanded={open}
+                            onClick={() => setFolded(meal, !folded)}
+                            disabled={!foldable}
+                            aria-expanded={foldable ? !folded : undefined}
                             aria-controls={`${key}-entries`}
-                            className="flex min-h-10 w-full items-center gap-2 text-left text-[13px]"
+                            className="text-ink flex min-h-11 min-w-11 items-center gap-1 py-2"
                           >
-                            <span className="bg-line h-px w-3 shrink-0" aria-hidden />
-                            <span className="text-muted shrink-0 font-medium">Snack</span>
-                            {/* What was in it, so it often need not be opened. */}
-                            <span className="text-faint min-w-0 flex-1 truncate">
-                              {open ? '' : entries.map((e) => e.food.name).join(', ')}
-                            </span>
+                            {MEAL_LABELS[meal]}
+                            {foldable && (
+                              <svg
+                                viewBox="0 0 24 24"
+                                className={`text-faint size-3 ${folded ? '' : 'rotate-180'}`}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden
+                              >
+                                <path d="M6 9l6 6 6-6" />
+                              </svg>
+                            )}
+                          </button>
+                        </h2>
+                        {entries.length > 0 && (
+                          <MacroSplit {...split} className="w-14 shrink-0" />
+                        )}
+                        <div className="ml-auto flex items-center gap-2">
+                          {entries.length > 0 && (
                             <span
-                              className="figure shrink-0 text-xs"
+                              className="figure text-xs font-medium"
                               style={{ color: meta.color }}
                             >
                               {total} {meta.unit}
                             </span>
-                            <svg
-                              viewBox="0 0 24 24"
-                              className={`text-faint size-3 shrink-0 ${open ? 'rotate-180' : ''}`}
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden
-                            >
-                              <path d="M6 9l6 6 6-6" />
-                            </svg>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Add to ${MEAL_LABELS[meal]}`}
+                            onClick={() => {
+                              // Unfolded, so what you add is in view when
+                              // you come back to it.
+                              setFolded(meal, false);
+                              navigate(
+                                `/add?date=${date}&meal=${meal}&focus=${Date.now()}`,
+                              );
+                            }}
+                            className="press text-accent active:bg-accent-soft -mr-1 grid size-11 shrink-0 place-items-center rounded-full"
+                          >
+                            <PlusIcon className="size-5" />
                           </button>
-                        </h2>
-                        <SnackAdd onClick={() => addSnack(gap)} />
+                        </div>
                       </div>
-                      {/* Open, a line closes it off, so the meal below starts
-                          clearly on its own. */}
-                      {open && <div className="border-line mb-1 border-b">{tiles}</div>}
+                      {entries.length > 0 && !folded && tiles}
                     </section>
                   );
-                }
-
-                const split = {
-                  proteinG: entries.reduce((a, e) => a + e.proteinG, 0),
-                  carbsG: entries.reduce((a, e) => a + e.carbsG, 0),
-                  fatG: entries.reduce((a, e) => a + e.fatG, 0),
-                };
-                const foldable = entries.length > 0;
-                const folded = foldable && collapsed.includes(meal);
-
-                return (
-                  <section
-                    key={key}
-                    ref={drag.register(key, meal)}
-                    className={`rounded-card px-3 py-1 ${
-                      targeted ? 'bg-accent-soft' : 'bg-card'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3 pl-1">
-                      {/* Heading wrapping a button is the accordion pattern:
-                          the heading stays a heading for anything outlining
-                          the page, and the button is what gets pressed. */}
-                      <h2 className="shrink-0 text-sm font-semibold">
-                        <button
-                          type="button"
-                          onClick={() => setFolded(meal, !folded)}
-                          disabled={!foldable}
-                          aria-expanded={foldable ? !folded : undefined}
-                          aria-controls={`${key}-entries`}
-                          className="text-ink flex min-h-11 min-w-11 items-center gap-1 py-2"
-                        >
-                          {MEAL_LABELS[meal]}
-                          {foldable && (
-                            <svg
-                              viewBox="0 0 24 24"
-                              className={`text-faint size-3 ${folded ? '' : 'rotate-180'}`}
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden
-                            >
-                              <path d="M6 9l6 6 6-6" />
-                            </svg>
-                          )}
-                        </button>
-                      </h2>
-                      {entries.length > 0 && (
-                        <MacroSplit {...split} className="w-14 shrink-0" />
-                      )}
-                      <div className="ml-auto flex items-center gap-2">
-                        {entries.length > 0 && (
-                          <span
-                            className="figure text-xs font-medium"
-                            style={{ color: meta.color }}
-                          >
-                            {total} {meta.unit}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`Add to ${MEAL_LABELS[meal]}`}
-                          onClick={() => {
-                            // Unfolded, so what you add is in view when
-                            // you come back to it.
-                            setFolded(meal, false);
-                            navigate(
-                              `/add?date=${date}&meal=${meal}&focus=${Date.now()}`,
-                            );
-                          }}
-                          className="press text-accent active:bg-accent-soft -mr-1 grid size-11 shrink-0 place-items-center rounded-full"
-                        >
-                          <PlusIcon className="size-5" />
-                        </button>
-                      </div>
-                    </div>
-                    {entries.length > 0 && !folded && tiles}
-                  </section>
-                );
-              })}
+                })}
             </div>
 
-            {day.data.totals.kcal === 0 && !day.data.goal && (
+            {!day.data.cheatDay && cheatDay}
+
+            {!day.data.cheatDay && day.data.totals.kcal === 0 && !day.data.goal && (
               <Empty title="No goal set yet">
                 Set one in Settings to see how the day is tracking.
               </Empty>

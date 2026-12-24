@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { type AppDeps, requireUser } from '../app.ts';
 import {
+  cheatDays,
   foods,
   foodServings,
   goals,
@@ -40,63 +41,71 @@ export const exportRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
       .where(eq(users.id, user.id))
       .limit(1);
 
-    const [goalRows, weightRows, entryRows, customFoods] = await Promise.all([
-      db
-        .select({
-          effectiveFrom: goals.effectiveFrom,
-          calories: goals.calories,
-          proteinG: goals.proteinG,
-          carbsG: goals.carbsG,
-          fatG: goals.fatG,
-        })
-        .from(goals)
-        .where(eq(goals.userId, user.id))
-        .orderBy(asc(goals.effectiveFrom)),
+    const [goalRows, weightRows, cheatRows, entryRows, customFoods] = await Promise.all(
+      [
+        db
+          .select({
+            effectiveFrom: goals.effectiveFrom,
+            calories: goals.calories,
+            proteinG: goals.proteinG,
+            carbsG: goals.carbsG,
+            fatG: goals.fatG,
+          })
+          .from(goals)
+          .where(eq(goals.userId, user.id))
+          .orderBy(asc(goals.effectiveFrom)),
 
-      db
-        .select({ measuredOn: weights.measuredOn, weightKg: weights.weightKg })
-        .from(weights)
-        .where(eq(weights.userId, user.id))
-        .orderBy(asc(weights.measuredOn)),
+        db
+          .select({ measuredOn: weights.measuredOn, weightKg: weights.weightKg })
+          .from(weights)
+          .where(eq(weights.userId, user.id))
+          .orderBy(asc(weights.measuredOn)),
 
-      db
-        .select({
-          loggedOn: logEntries.loggedOn,
-          meal: logEntries.meal,
-          grams: logEntries.grams,
-          gramsEstimated: logEntries.gramsEstimated,
-          kcal: logEntries.kcal,
-          proteinG: logEntries.proteinG,
-          carbsG: logEntries.carbsG,
-          fatG: logEntries.fatG,
-          loggedAt: logEntries.createdAt,
-          eatenAt: logEntries.eatenAt,
-          foodId: logEntries.foodId,
-          foodName: foods.name,
-          foodBrand: foods.brand,
-        })
-        .from(logEntries)
-        .innerJoin(foods, eq(foods.id, logEntries.foodId))
-        .where(eq(logEntries.userId, user.id))
-        .orderBy(asc(logEntries.loggedOn), asc(logEntries.createdAt)),
+        db
+          .select({ date: cheatDays.date })
+          .from(cheatDays)
+          .where(eq(cheatDays.userId, user.id))
+          .orderBy(asc(cheatDays.date)),
 
-      db
-        .select({
-          id: foods.id,
-          name: foods.name,
-          brand: foods.brand,
-          barcode: foods.barcode,
-          kcal100g: foods.kcal100g,
-          protein100g: foods.protein100g,
-          carbs100g: foods.carbs100g,
-          fat100g: foods.fat100g,
-          estimated: foods.estimated,
-          createdAt: foods.createdAt,
-        })
-        .from(foods)
-        .where(and(eq(foods.createdBy, user.id), eq(foods.oneOff, false)))
-        .orderBy(asc(foods.name)),
-    ]);
+        db
+          .select({
+            loggedOn: logEntries.loggedOn,
+            meal: logEntries.meal,
+            grams: logEntries.grams,
+            gramsEstimated: logEntries.gramsEstimated,
+            kcal: logEntries.kcal,
+            proteinG: logEntries.proteinG,
+            carbsG: logEntries.carbsG,
+            fatG: logEntries.fatG,
+            loggedAt: logEntries.createdAt,
+            eatenAt: logEntries.eatenAt,
+            foodId: logEntries.foodId,
+            foodName: foods.name,
+            foodBrand: foods.brand,
+          })
+          .from(logEntries)
+          .innerJoin(foods, eq(foods.id, logEntries.foodId))
+          .where(eq(logEntries.userId, user.id))
+          .orderBy(asc(logEntries.loggedOn), asc(logEntries.createdAt)),
+
+        db
+          .select({
+            id: foods.id,
+            name: foods.name,
+            brand: foods.brand,
+            barcode: foods.barcode,
+            kcal100g: foods.kcal100g,
+            protein100g: foods.protein100g,
+            carbs100g: foods.carbs100g,
+            fat100g: foods.fat100g,
+            estimated: foods.estimated,
+            createdAt: foods.createdAt,
+          })
+          .from(foods)
+          .where(and(eq(foods.createdBy, user.id), eq(foods.oneOff, false)))
+          .orderBy(asc(foods.name)),
+      ],
+    );
 
     const servings = customFoods.length
       ? await db
@@ -128,6 +137,7 @@ export const exportRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
       profile,
       goals: goalRows,
       weights: weightRows,
+      cheatDays: cheatRows.map((r) => r.date),
       customFoods: customFoods.map((f) => ({
         ...f,
         servings: servingsByFood.get(f.id) ?? [],

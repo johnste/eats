@@ -52,6 +52,10 @@ days keep the numbers they always had.
 Goals are **append-only** with an `effective_from` date: changing your target in
 March doesn't retroactively rewrite how January looked.
 
+A day can be marked a **cheat day**. It is tagged as skipped rather than left
+blank, and is out of the averages and charts whatever was logged on it. The
+entries themselves are kept, so turning it off puts the day back as it was.
+
 ## Food data
 
 Three sources, searched together and ranked in that order:

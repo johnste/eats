@@ -112,6 +112,8 @@ export const api = {
   day: (date: string) => get<DayResponse>(`/log?date=${date}`),
   summary: (from: string, to: string) =>
     get<DaySummaryResponse[]>(`/log/summary?from=${from}&to=${to}`),
+  setCheatDay: (date: string, on: boolean) =>
+    send<{ cheatDay: boolean }>(on ? 'PUT' : 'DELETE', `/log/cheat-days/${date}`),
   addEntry: (body: CreateLogBody) => send<LogEntryResponse>('POST', '/log', body),
   addEntries: (body: CreateLogBatchBody) =>
     send<LogEntryResponse[]>('POST', '/log/batch', body),

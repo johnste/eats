@@ -23,6 +23,7 @@ import {
   withServings,
 } from '../lib/foods.ts';
 import {
+  cheatDaysIn,
   daySummaries,
   entriesForRange,
   goalOn,
@@ -873,8 +874,14 @@ async function callTool(
     const totals = totalsOf(entries);
     const goal = await goalOn(db, owner.id, date);
 
+    const cheatDay = (await cheatDaysIn(db, owner.id, date, date)).has(date);
+
     if (entries.length === 0) {
-      return text(`Nothing logged yet on ${date}.`);
+      return text(
+        cheatDay
+          ? `${date} is a cheat day: skipped on purpose, with nothing logged.`
+          : `Nothing logged yet on ${date}.`,
+      );
     }
 
     const byMeal = MEALS.map((meal) => {
@@ -893,11 +900,13 @@ async function callTool(
     const summary =
       `${date}: ${totals.kcal} kcal, ${totals.proteinG}g protein, ` +
       `${totals.carbsG}g carbs, ${totals.fatG}g fat` +
-      (goal
-        ? ` (goal ${goal.calories} kcal, ${goal.proteinG}g protein, ` +
-          `${goal.carbsG}g carbs, ${goal.fatG}g fat — ` +
-          `${Math.round(goal.calories - totals.kcal)} kcal left)`
-        : ' (no goal set)');
+      (cheatDay
+        ? ' (a cheat day: skipped on purpose, and left out of averages)'
+        : goal
+          ? ` (goal ${goal.calories} kcal, ${goal.proteinG}g protein, ` +
+            `${goal.carbsG}g carbs, ${goal.fatG}g fat — ` +
+            `${Math.round(goal.calories - totals.kcal)} kcal left)`
+          : ' (no goal set)');
 
     return text(`${summary}\n\n${byMeal.join('\n')}`);
   }
@@ -918,11 +927,13 @@ async function callTool(
     return text(
       days
         .map((d) =>
-          d.kcal === null
-            ? `${d.date}: nothing logged`
-            : `${d.date}: ${Math.round(d.kcal)} kcal, ${Math.round(d.proteinG ?? 0)}g protein, ` +
-              `${Math.round(d.carbsG ?? 0)}g carbs, ${Math.round(d.fatG ?? 0)}g fat` +
-              (d.goal ? ` (goal ${d.goal.calories} kcal)` : ''),
+          d.cheatDay
+            ? `${d.date}: cheat day, skipped on purpose`
+            : d.kcal === null
+              ? `${d.date}: nothing logged`
+              : `${d.date}: ${Math.round(d.kcal)} kcal, ${Math.round(d.proteinG ?? 0)}g protein, ` +
+                `${Math.round(d.carbsG ?? 0)}g carbs, ${Math.round(d.fatG ?? 0)}g fat` +
+                (d.goal ? ` (goal ${d.goal.calories} kcal)` : ''),
         )
         .join('\n'),
     );

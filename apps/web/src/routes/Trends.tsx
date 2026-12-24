@@ -60,6 +60,8 @@ export function Trends() {
   const maintenance = useMaintenance();
   const rows = summary.data ?? [];
   const stats = useMemo(() => summarise(rows), [rows]);
+  const cheatLegend =
+    stats.skipped > 0 ? [{ label: 'Cheat day', color: CHEAT_COLOR }] : [];
   const span = daysBetween(from, to);
   const asBars = span <= BARS_UPTO;
   const macrosAsBars = span <= MACRO_BARS_UPTO;
@@ -126,7 +128,11 @@ export function Trends() {
       {summary.isError && <ErrorNote>Couldn't load that range.</ErrorNote>}
 
       {summary.data && stats.logged === 0 && (
-        <Empty title="Nothing logged in this range">
+        <Empty
+          title={
+            stats.skipped > 0 ? 'Only cheat days here' : 'Nothing logged in this range'
+          }
+        >
           Pick a longer range, or log a few days.
         </Empty>
       )}
@@ -146,6 +152,8 @@ export function Trends() {
                 <p className="text-faint text-xs">
                   average over {stats.logged} logged{' '}
                   {stats.logged === 1 ? 'day' : 'days'}
+                  {stats.skipped > 0 &&
+                    ` · ${stats.skipped} cheat ${stats.skipped === 1 ? 'day' : 'days'}`}
                   {stats.missing > 0 && ` · ${stats.missing} not logged`}
                 </p>
               </div>
@@ -171,6 +179,7 @@ export function Trends() {
                       },
                     ]
                   : []),
+                ...cheatLegend,
               ]}
             />
           </Card>
@@ -198,6 +207,7 @@ export function Trends() {
                 ...(stats.goal
                   ? [{ label: 'Target', color: 'var(--color-faint)', dashed: true }]
                   : []),
+                ...cheatLegend,
               ]}
             />
           </Card>
@@ -219,6 +229,29 @@ const axis = {
   axisLine: false,
   tickLine: false,
 } as const;
+
+const CHEAT_COLOR = 'var(--color-estimated)';
+
+/**
+ * A line up through each cheat day, so its gap reads as skipped rather than
+ * forgotten. A function and not a component: Recharts looks at its children
+ * directly.
+ */
+const cheatMarks = (rows: DaySummaryResponse[]) =>
+  rows
+    .filter((r) => r.cheatDay)
+    .map((r) => (
+      <ReferenceLine
+        key={`cheat-${r.date}`}
+        x={r.date}
+        stroke={CHEAT_COLOR}
+        strokeWidth={2}
+      />
+    ));
+
+const dayLabel = (rows: DaySummaryResponse[], date: string) =>
+  longDate(date) +
+  (rows.some((r) => r.date === date && r.cheatDay) ? ' · cheat day' : '');
 
 const tooltip = {
   contentStyle: {
@@ -256,9 +289,10 @@ function IntakeChart({
       />
       <Tooltip
         {...tooltip}
-        labelFormatter={(d) => longDate(String(d))}
+        labelFormatter={(d) => dayLabel(rows, String(d))}
         formatter={(v) => [`${Math.round(Number(v))} kcal`, 'Eaten']}
       />
+      {cheatMarks(rows)}
       {maintenance !== null && (
         <ReferenceLine
           y={maintenance}
@@ -342,9 +376,10 @@ function MacroChart({ rows, asBars }: { rows: DaySummaryResponse[]; asBars: bool
       <YAxis width={40} {...axis} />
       <Tooltip
         {...tooltip}
-        labelFormatter={(d) => longDate(String(d))}
+        labelFormatter={(d) => dayLabel(rows, String(d))}
         formatter={(v, name) => [`${round(Number(v))} g`, nameOf(String(name))]}
       />
+      {cheatMarks(rows)}
       {MACRO_KEYS.map((k) =>
         asBars ? (
           <Bar
@@ -436,9 +471,14 @@ function Legend({
   );
 }
 
-/** Averages over logged days only; a blank day is absent data, not a zero. */
+/**
+ * Averages over logged days only; a blank day is absent data, not a zero.
+ * Cheat days come with no figures, so they are out of the averages too, and
+ * are counted apart from days that were simply missed.
+ */
 function summarise(rows: DaySummaryResponse[]) {
   const logged = rows.filter((r) => r.kcal !== null);
+  const skipped = rows.filter((r) => r.cheatDay).length;
   const mean = (pick: (r: DaySummaryResponse) => number | null) =>
     logged.length === 0
       ? 0
@@ -446,7 +486,8 @@ function summarise(rows: DaySummaryResponse[]) {
 
   return {
     logged: logged.length,
-    missing: rows.length - logged.length,
+    skipped,
+    missing: rows.length - logged.length - skipped,
     avgKcal: Math.round(mean((r) => r.kcal)),
     avgProtein: round(mean((r) => r.proteinG)),
     avgCarbs: round(mean((r) => r.carbsG)),

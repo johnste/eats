@@ -287,6 +287,23 @@ export const foodViews = pgTable(
   ],
 );
 
+/**
+ * Days deliberately not counted: a cheat day. A row is the whole fact, which
+ * is what tells "chose not to log Christmas" from "forgot to log Tuesday".
+ * Anything logged on the day anyway is kept, and left out of the statistics.
+ */
+export const cheatDays = pgTable(
+  'cheat_days',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] })],
+);
+
 export const weights = pgTable(
   'weights',
   {

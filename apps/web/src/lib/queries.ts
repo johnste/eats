@@ -191,6 +191,24 @@ export function usePrefetchAdjacentDays(date: string): void {
   }, [date, qc]);
 }
 
+/** Mark a day as a cheat day, or count it again. */
+export function useSetCheatDay(date: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => api.setCheatDay(date, on),
+    onSuccess: async ({ cheatDay }) => {
+      // A fetch already under way would put the old answer back.
+      await qc.cancelQueries({ queryKey: keys.day(date) });
+      qc.setQueryData<DayResponse>(
+        keys.day(date),
+        (day) => day && { ...day, cheatDay },
+      );
+      void qc.invalidateQueries({ queryKey: keys.day(date) });
+      void qc.invalidateQueries({ queryKey: ['summary'] });
+    },
+  });
+}
+
 /** Invalidate everything a change to the log can affect. */
 export function useLogMutations(date: string) {
   const qc = useQueryClient();

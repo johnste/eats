@@ -293,6 +293,8 @@ export const dayResponse = z.object({
     })
     .nullable(),
   meals: z.record(mealSchema, z.array(logEntryResponse)),
+  /** Skipped on purpose: whatever is logged on it counts towards nothing. */
+  cheatDay: z.boolean(),
 });
 
 export const duplicateGroupResponse = z.object({
@@ -364,6 +366,8 @@ export const daySummaryResponse = z.object({
   proteinG: z.number().nullable(),
   carbsG: z.number().nullable(),
   fatG: z.number().nullable(),
+  /** Skipped on purpose. The figures above are null, whatever was logged. */
+  cheatDay: z.boolean(),
   goal: z
     .object({
       calories: z.number(),

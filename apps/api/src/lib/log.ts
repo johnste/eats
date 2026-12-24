@@ -1,7 +1,7 @@
 import { addDays, scaleMacros, sumMacros, type Macros, type Meal } from '@eats/shared';
 import { and, asc, between, desc, eq, lte, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
-import { foods, goals, logEntries } from '../db/schema.ts';
+import { cheatDays, foods, goals, logEntries } from '../db/schema.ts';
 
 /**
  * Take an entry off the log, and with it a one-off dish that nothing else
@@ -150,6 +150,36 @@ export async function dailyTotals(
     .orderBy(asc(logEntries.loggedOn));
 }
 
+/** Which days in a range were skipped on purpose. */
+export async function cheatDaysIn(
+  db: Database,
+  userId: string,
+  from: string,
+  to: string,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ date: cheatDays.date })
+    .from(cheatDays)
+    .where(and(eq(cheatDays.userId, userId), between(cheatDays.date, from, to)));
+  return new Set(rows.map((r) => r.date));
+}
+
+/** Mark a day as a cheat day, or count it again. Repeating either is harmless. */
+export async function setCheatDay(
+  db: Database,
+  userId: string,
+  date: string,
+  on: boolean,
+): Promise<void> {
+  if (on) {
+    await db.insert(cheatDays).values({ userId, date }).onConflictDoNothing();
+  } else {
+    await db
+      .delete(cheatDays)
+      .where(and(eq(cheatDays.userId, userId), eq(cheatDays.date, date)));
+  }
+}
+
 /** A year is plenty to chart, and keeps one request from scanning a lifetime. */
 export const MAX_SUMMARY_DAYS = 366;
 
@@ -160,6 +190,10 @@ export const MAX_SUMMARY_DAYS = 366;
  * `dailyTotals` only returns days that have entries, which is right for a sum
  * and wrong for a chart: a missing day would close the gap and draw a line
  * straight over a day you never logged. Here the gaps are kept as nulls.
+ *
+ * A cheat day is null too, even with food logged on it: half a Christmas would
+ * pull an average down and a whole one would push it up, and neither says
+ * anything about how the other days went.
  */
 export async function daySummaries(
   db: Database,
@@ -168,6 +202,7 @@ export async function daySummaries(
   to: string,
 ) {
   const logged = await dailyTotals(db, userId, from, to);
+  const skipped = await cheatDaysIn(db, userId, from, to);
   const byDate = new Map(logged.map((row) => [row.date, row]));
 
   // Every goal that could apply, oldest first, walked alongside the dates.
@@ -187,13 +222,15 @@ export async function daySummaries(
       g++;
     }
     const applicable = g >= 0 ? (history[g] as (typeof history)[number]) : null;
-    const row = byDate.get(date);
+    const cheatDay = skipped.has(date);
+    const row = cheatDay ? undefined : byDate.get(date);
     out.push({
       date,
       kcal: row?.kcal ?? null,
       proteinG: row?.proteinG ?? null,
       carbsG: row?.carbsG ?? null,
       fatG: row?.fatG ?? null,
+      cheatDay,
       goal: applicable
         ? {
             calories: applicable.calories,

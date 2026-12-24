@@ -17,17 +17,20 @@ import { z } from 'zod';
 import { type AppDeps, requireUser } from '../app.ts';
 import { foods, logEntries } from '../db/schema.ts';
 import {
+  cheatDaysIn,
   deleteEntry,
   daySummaries,
   entriesForRange,
   goalOn,
   groupByMeal,
   MAX_SUMMARY_DAYS,
+  setCheatDay,
   snapshotFor,
   totalsOf,
 } from '../lib/log.ts';
 
 const idParam = z.object({ id: z.uuid() });
+const dateParam = z.object({ date: dateKey });
 
 export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
   const { db } = deps;
@@ -47,6 +50,7 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
 
       const entries = await entriesForRange(db, user.id, date, date);
       const goal = await goalOn(db, user.id, date);
+      const cheatDay = (await cheatDaysIn(db, user.id, date, date)).has(date);
 
       return {
         date,
@@ -60,9 +64,29 @@ export const logRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
             }
           : null,
         meals: groupByMeal(entries),
+        cheatDay,
       };
     },
   );
+
+  for (const [method, on] of [
+    ['PUT', true],
+    ['DELETE', false],
+  ] as const) {
+    r.route({
+      method,
+      url: '/cheat-days/:date',
+      schema: {
+        params: dateParam,
+        response: { 200: z.object({ cheatDay: z.boolean() }) },
+      },
+      handler: async (req) => {
+        const user = await requireUser(req);
+        await setCheatDay(db, user.id, req.params.date, on);
+        return { cheatDay: on };
+      },
+    });
+  }
 
   r.get(
     '/summary',
