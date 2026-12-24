@@ -9,7 +9,7 @@ import {
 } from '@eats/shared';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { CheatDay } from '../components/CheatDay.tsx';
+import { CheatDayCard, SwipeHint } from '../components/CheatDay.tsx';
 import { DayTimeline } from '../components/DayTimeline.tsx';
 import { EntrySheet } from '../components/EntrySheet.tsx';
 import {
@@ -178,16 +178,6 @@ export function Today() {
     ? Object.values(day.data.meals).flatMap((list) => list?.map((e) => e.id) ?? [])
     : [];
 
-  // Keyed by day, so a question left open does not follow you to another one.
-  const cheatDay = day.data && (
-    <CheatDay
-      key={date}
-      date={date}
-      on={day.data.cheatDay}
-      hasEntries={entryIds.length > 0}
-    />
-  );
-
   // Into the gap it was asked for: now, if now falls in it, or else a time
   // in the middle of it.
   const addSnack = (gap: number) => {
@@ -262,7 +252,7 @@ export function Today() {
         {day.data && (
           <div className="space-y-3">
             {day.data.cheatDay ? (
-              cheatDay
+              <CheatDayCard date={date} hasEntries={entryIds.length > 0} />
             ) : (
               <Card>
                 <DaySummary
@@ -481,17 +471,20 @@ export function Today() {
                 })}
             </div>
 
-            {!day.data.cheatDay && cheatDay}
-
             {!day.data.cheatDay && day.data.totals.kcal === 0 && !day.data.goal && (
               <Empty title="No goal set yet">
                 Set one in Settings to see how the day is tracking.
               </Empty>
             )}
 
-            <p className="text-faint pt-0.5 text-center text-[11px]">
-              Swipe to change day
-            </p>
+            {day.data.cheatDay ? (
+              <p className="text-faint pt-0.5 text-center text-[11px]">
+                Swipe to change day
+              </p>
+            ) : (
+              // Keyed by day, so an open question does not follow you to another.
+              <SwipeHint key={date} date={date} hasEntries={entryIds.length > 0} />
+            )}
           </div>
         )}
       </div>
